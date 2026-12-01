@@ -29,6 +29,13 @@ function unpackLocus(d){
   return d;
 }
 function coordOf(d,asm){return (d.coord||[]).find(c=>c.assembly===asm);}
+/* Display genome (D78): hg38 when its coordinate is on a main chromosome (chr1-22, X, Y, M); otherwise T2T when
+   present; otherwise hg38 (alt/unplaced). Alt and unplaced contigs are never preferred, because they may be left out
+   of alignment and give misleading results. Mirrors build_dashboard.display_assembly(). */
+const MAIN_CHROM=/^chr([0-9]{1,2}|X|Y|M)$/;
+function displayAsm(d){ const hg=coordOf(d,"hg38"), t2=coordOf(d,"t2t");
+  if(hg&&MAIN_CHROM.test(hg.chrom)) return "hg38"; if(t2) return "t2t"; return hg?"hg38":null; }
+const MAPASM={};   // per-locus map override from the "hg38 map" / "T2T map" button (this page view only)
 
 // ---- v0.2 transcriptional units -------------------------------------------
 // The TU layer is a SEPARATE assignment from the locus layer: units are built
@@ -36,12 +43,9 @@ function coordOf(d,asm){return (d.coord||[]).find(c=>c.assembly===asm);}
 // unit can carry several loci. Absent for loci in no released v0.2 unit.
 function tuPanel(d){
   const t=d.tu||{};
-  if(!t.units||!t.units.length){
-    const why = t.in_tu===false ? "this locus is not represented in the v0.2 unit set"
-                                 : "no v0.2 unit assignment in this bundle";
-    return '<div class="panel"><h2>Transcriptional unit (v0.2)</h2>'+
-           '<div class="note">'+esc(why)+'</div></div>';
-  }
+  // The TU layer was retired (D66, 2026-11-01): public bundles carry no units, so no panel is drawn.
+  // A bundle that still has units (dormant --debug-local path) draws them as before.
+  if(!t.units||!t.units.length) return "";
   const frag=[];
   if(t.n_tu_overlap_hg38>1) frag.push("hg38: spans "+t.n_tu_overlap_hg38+" units"+
     (t.dom_frac_hg38!=null?", dominant covers "+(100*t.dom_frac_hg38).toFixed(0)+"% of the locus":""));
@@ -78,9 +82,10 @@ function render(d,h){
     try{ history.replaceState(null,"","#"+d.uid); }catch(_){}
   if(typeof LASTUID!=="undefined"&&d.uid){ LASTUID=d.uid; if(typeof setMode==="function") setMode("locus"); }
   const hg=coordOf(d,"hg38"),t2=coordOf(d,"t2t"),g=d.group_info||{},st=d.structure||{},xg=d.crossgenome||{};
-  // graphic assembly: hg38 when available, else t2t. The t2t fallback is what gives the
-  // ~2,945 loci absent from hg38 a graphic at all; their lanes are repeats-only.
-  const gco=hg||t2, gasm=hg?"hg38":(t2?"t2t":null);
+  // graphic assembly: the display genome (displayAsm, D78) unless the reader switched this locus's map with the
+  // toggle, which is offered when the display genome is T2T and an hg38 coordinate exists. T2T lanes are repeats-only.
+  const da=displayAsm(d), gasm=(MAPASM[d.uid]&&coordOf(d,MAPASM[d.uid]))?MAPASM[d.uid]:da, gco=gasm?coordOf(d,gasm):null;
+  const altAsm=(da==="t2t"&&hg)?(gasm==="t2t"?"hg38":"t2t"):null;
   const links=[hg?'<a class="ucsc" target="_blank" href="'+UCSC.hg38+hg.chrom+":"+(hg.start+1-1000)+"-"+(hg.end+1000)+'">UCSC hg38 ±1 kb</a>':"",
                t2?'<a class="ucsc" target="_blank" href="'+UCSC.t2t+t2.chrom+":"+(t2.start+1-1000)+"-"+(t2.end+1000)+'">UCSC T2T (hs1) ±1 kb</a>':""].join("");
   const dfb=(d.dfam_best||[])[0]||{};
@@ -89,20 +94,25 @@ function render(d,h){
    '<div class="panel"><div class="idline"><span class="cid">'+esc(d.combined_id)+'</span>'+
      '<span class="idk">locus_uid</span><span class="uid">'+esc(d.uid)+'</span>'+
      '<span class="idk">cite as</span><span class="uid vid">'+esc(d.versioned_id)+'</span>'+
-     '<button class="cpy" data-copy="'+esc(d.versioned_id)+'" title="copy the versioned_id">copy</button></div>'+
-     posLine(d,hg,t2)+
+     '<button class="cpy" data-copy="'+esc(d.versioned_id)+'" title="copy the versioned_id \u2014 cite this one. locus_uid is the immutable primary key; combined_id is positional and may re-letter.">copy</button></div>'+
+     posLine(d,hg,t2,da)+
      ((d.cn||[]).length?'<div class="note" style="font-style:normal;border-left:3px solid #e0b787;padding-left:8px">'+d.cn.map(esc).join("<br>")+"</div>":"")+
-     '<div class="note">Cite the versioned_id. locus_uid is the immutable primary key; combined_id is positional and may re-letter.</div>'+
+     statusLine(d)+
      glance(d)+
      '<div style="margin-top:9px">'+links+fastaButtons(d,hg,t2)+'</div>'+
      '<div class="note" id="fastanote" style="min-height:0"></div></div>'+
    insPanel(d)+
    '<div class="panel"><h2>Locus map ±1 kb ('+(gasm||"—")+')'+
-     (gco&&gasm!=="hg38"?' <span class="note" style="font-weight:400">— hg38 coordinate absent;'+
+     (gco&&gasm!=="hg38"?' <span class="note" style="font-weight:400">— '+(hg?'hg38 copy only on '+esc(hg.chrom)+
+       ' (alt/unplaced), so T2T is the display genome;':'hg38 coordinate absent;')+
        ' gene models, gEVE ORFs and HERVarium domains are hg38-only and are omitted</span>':"")+
+     (gco&&gasm==="hg38"&&da==="t2t"?' <span class="note" style="font-weight:400">— drawn on hg38 '+esc(hg.chrom)+
+       ' on request; the display genome is T2T</span>':"")+
      (gco?'<span class="dlbtns"><button class="ucsc dl" data-dl="svg" title="download this map as SVG '+
        '(drawn in your browser)">SVG</button><button class="ucsc dl" data-dl="png" title="download this map as PNG, '+
        '2\u00d7 resolution (drawn in your browser)">PNG</button>'+dlt("features","features TSV","every feature drawn on this map, one row each, with coordinates")+
+       (altAsm?'<button class="ucsc asmtog" data-asm="'+altAsm+'" title="redraw this map on '+(altAsm==="hg38"?"hg38":"T2T")+
+         ' (this view only)">'+(altAsm==="hg38"?"hg38 map":"T2T map")+'</button>':"")+
        (gasm==="hg38"&&d.cv?dlt("coverage","coverage TSV","mean coverage per 100-bp bin for every tissue group (the coverage view\u2019s values)"):"")+'</span>':"")+
      '</h2>'+
      '<div id="gfx">'+
@@ -112,23 +122,24 @@ function render(d,h){
    '<div class="panel"><h2>Aliases — '+new Set(d.aliases.map(a=>a.alias_type)).size+' types<span class="dlbtns">'+dlt("aliases","TSV","all aliases of this locus")+'</span></h2>'+aliasTable(d.aliases)+'</div>'+
    '<div class="two">'+
      '<div class="panel"><h2>Locus</h2><dl class="kv">'+
-       kv("group",d.group)+kv("band",d.band)+kv("origin",d.origin)+
-       kv("structure",structWords(st.structure))+kv("category",st.category)+
-       kv("LTR names",st.ltr_names)+kv("internal names",st.int_names)+
-       kv("tandem/nested",st.is_tandem_or_nested?"yes":"no")+
+       // rows with no value are listed once, muted, instead of printing a dash each (stage-2 rebuild)
+       kvs([["group",d.group],["band",d.band],["origin",d.origin],["structure",st.structure?structWords(st.structure):null],["category",st.category],
+            ["LTR names",st.ltr_names],["internal names",st.int_names],["tandem/nested",st.structure?(st.is_tandem_or_nested?"yes":"no"):null]])+
        kv("segments",d.segments.length+(d.segments.length?"":" (none stored)"))+
-       (d.poly?kv("population",esc(d.poly.state)+(d.poly.kind==="insertion"?"":
+       // kvh, not kv: the value carries markup (kv escapes it, which printed the <span> tags as text)
+       (d.poly?kvh("population",esc(d.poly.state)+(d.poly.kind==="insertion"?"":
          ' <span class="m">'+d.poly.n_loss+" of "+d.poly.n_assessed+" haplotypes lack the interior</span>")):"")+
        spliceKv(d)+
      '</dl></div>'+
      '<div class="panel"><h2>Group — '+esc(d.group)+(d.group?'<span class="dlbtns"><a class="ucsc" href="#browse?g='+encodeURIComponent(d.group)+
        '" title="open the Browse tab filtered to this group">browse this group</a></span>':"")+'</h2><dl class="kv">'+
-       kv("superfamily",g.superfamily)+kv("HERV class",g.herv_class)+
-       kv("Telescope loci characterised",g.n_loci)+kv("catalog loci in group",g.n_catalog)+kv("int model",g.intModel)+
-       kv("RepBase class",g.repbase_class)+kv("HERVd family",g.hervd_family)+
-       kv("dominant LTR",g.dominant_ltr)+
-       kv("with flanking LTR",g.frac_with_flanking_ltr==null?null:(100*g.frac_with_flanking_ltr).toFixed(1)+"%")+
-       kv("extension verdict",g.extension_verdict)+
+       // 50 groups made or renamed by the November 2026 regroup have no row in the group table yet (DC-52 a: rebuilt
+       // at the pre-release recompute). Say so once instead of printing eight empty rows.
+       (g.superfamily==null&&g.herv_class==null&&g.n_loci==null&&g.intModel==null
+        ? kv("catalog loci in group",g.n_catalog)+kvh("characterisation",'<span class="m">not yet characterised \u2014 this group was formed or renamed in the November 2026 regroup; superfamily, class, models and LTR summaries are computed at the pre-release recompute</span>')
+        : kvs([["superfamily",g.superfamily],["HERV class",g.herv_class],["Telescope loci characterised",g.n_loci],["catalog loci in group",g.n_catalog],
+            ["int model",g.intModel],["RepBase class",g.repbase_class],["HERVd family",g.hervd_family],["dominant LTR",g.dominant_ltr],
+            ["with flanking LTR",g.frac_with_flanking_ltr==null?null:(100*g.frac_with_flanking_ltr).toFixed(1)+"%"],["extension verdict",g.extension_verdict]]))+
        // Lineage is many-to-many with group, so it gets two rows, never one:
        // the viewed locus's own Navigator lineage(s) -- exact -- and the
        // group's dominant lineage carried WITH its share, so a reader can see
@@ -169,8 +180,16 @@ function render(d,h){
   if(gco) drawLocus(d,gco,gasm);
   decorate(d);
   document.querySelectorAll("button.fa").forEach(b=>b.onclick=()=>fetchFasta(d,b.dataset.fa,$("fastanote")));
+  document.querySelectorAll("button.asmtog").forEach(b=>b.onclick=()=>{ MAPASM[d.uid]=b.dataset.asm;
+    const y=(typeof window!=="undefined"&&window.scrollY)||0; render(d,h); try{ window.scrollTo(0,y); }catch(_){} });
   document.querySelectorAll("button.dl").forEach(b=>b.onclick=()=>downloadMap(d,gasm,b.dataset.dl));
   document.querySelectorAll("button.dlt").forEach(b=>b.onclick=()=>downloadTSV(d,gasm,b.dataset.tsv));
+  document.querySelectorAll("button.tsbars").forEach(b=>b.onclick=()=>{ TS_BARS=!TS_BARS;
+    const y=(typeof window!=="undefined"&&window.scrollY)||0; render(d,h); try{ window.scrollTo(0,y); }catch(_){} });
+  document.querySelectorAll("button.raview").forEach(b=>b.onclick=()=>{ RA_VIEW=RA_VIEW==="strip"?"rows":"strip";
+    const y=(typeof window!=="undefined"&&window.scrollY)||0; render(d,h); try{ window.scrollTo(0,y); }catch(_){} });
+  document.querySelectorAll("button.tsview").forEach(b=>b.onclick=()=>{ TS_VIEW=TS_VIEW==="simple"?"full":"simple";
+    const y=(typeof window!=="undefined"&&window.scrollY)||0; render(d,h); try{ window.scrollTo(0,y); }catch(_){} });
   document.querySelectorAll("button.tsv").forEach(b=>b.onclick=()=>{
     TS_ALL=b.dataset.ts==="1"; const c=$("tschart"); if(c) c.innerHTML=tsChart(d);
     document.querySelectorAll("button.tsv").forEach(x=>x.classList.toggle("on",x.dataset.ts===b.dataset.ts)); });
@@ -181,6 +200,10 @@ function kv(k,v){return "<dt>"+esc(k)+"</dt><dd>"+fmt(v)+"</dd>";}
    for a value assembled here from markup -- the Population panel rendered its own
    <span class="m"> tags as visible text. kvh() takes already-built HTML: every variable
    interpolated into it must be esc()'d by the caller. */
+/* kv rows for [key, value] pairs; empty values are collected into one muted "not recorded" row. */
+function kvs(pairs){ const miss=[]; let h="";
+  for(const [k,v] of pairs){ if(v==null||v===""||(typeof v==="number"&&isNaN(v))) miss.push(k); else h+=kv(k,v); }
+  return h+(miss.length?'<dt class="nrec">not recorded</dt><dd class="nrec">'+esc(miss.join(", "))+"</dd>":""); }
 function kvh(k,html){return "<dt>"+esc(k)+"</dt><dd>"+(html==null||html===""?"\u2014":html)+"</dd>";}
 /* Catalog codes shown as values (keep_released, ltr_and_internal, ...) read as words. */
 const hum=v=>v==null?v:String(v).replace(/_/g," ");
@@ -190,11 +213,14 @@ function structWords(c){
   return c.split("").map(x=>x==="L"?"LTR":"internal").join(" \u2013 ")+" ("+c+")";
 }
 /* Position line under the identifiers: where the locus is, without scrolling to Coordinates. */
-function posLine(d,hg,t2){
+function posLine(d,hg,t2,da){
   const one=(asm,c)=>c?'<span class="mono">'+asm+" "+esc(c.chrom)+":"+ivx(c.start,c.end)+"</span> ("+
     (c.strand==="+"||c.strand==="-"?(c.strand==="-"?"\u2212":"+")+" strand":"strand unknown")+") \u00b7 "+bpx(c.end-c.start):"";
-  const parts=[one("hg38",hg),hg?"":one("T2T",t2)].filter(Boolean);
-  if(hg&&t2) parts.push('<span class="mono">T2T '+esc(t2.chrom)+":"+ivx(t2.start,t2.end)+"</span>");
+  // display genome first (D78); the other assembly follows as a short coordinate
+  let parts;
+  if(da==="t2t"&&t2){ parts=[one("T2T",t2)]; if(hg) parts.push('<span class="mono">hg38 '+esc(hg.chrom)+":"+ivx(hg.start,hg.end)+"</span>"); }
+  else { parts=[one("hg38",hg),hg?"":one("T2T",t2)].filter(Boolean);
+    if(hg&&t2) parts.push('<span class="mono">T2T '+esc(t2.chrom)+":"+ivx(t2.start,t2.end)+"</span>"); }
   return parts.length?'<div class="posline">'+parts.join(" \u00b7 ")+neighbours(d)+"</div>":"";
 }
 /* The catalog loci on either side of this one on its hg38 chromosome (any group), from the
@@ -517,7 +543,7 @@ function glance(d){
     const hgq=ts.hg, rf=100*((TM.host||{}).rho_flag||0.5);
     if(hgq&&hgq[2]!=null&&hgq[2]>=rf) chip("tissues","host gene","Coverage follows "+esc(hgq[1])+' <span class="m">\u03c1 = '+(hgq[2]/100).toFixed(2)+"</span>",true);
   }
-  const um=((d.mappability||{}).stats||{}).umap100_hg38||((d.mappability||{}).stats||{}).umap100_t2t;
+  const mst=((d.mappability||{}).stats||{}), um=displayAsm(d)==="t2t"?(mst.umap100_t2t||mst.umap100_hg38):(mst.umap100_hg38||mst.umap100_t2t);
   if(um&&!um.no_data&&um.frac!=null) chip("map","uniquely mappable",(100*um.frac).toFixed(0)+'% <span class="m">of locus, Umap 100-mers</span>',um.frac<0.5,
     um.frac<0.5?"Less than half of this locus has unique 100-mers: reads are shared with other copies, so read-based signal here depends on the aligner.":"");
   const nN=(d.hvnovel||[]).filter(o=>o.frac>=EXT_AF).length;
@@ -538,6 +564,9 @@ function glance(d){
   if(CM&&cc.tel) chip("ccle","CCLE cell lines","\u2265 1 TPM in "+(100*cc.tel.n1/CM.n_lines).toFixed(0)+'% <span class="m">Telescope, '+CM.n_lines.toLocaleString()+" lines</span>");
   else if(CM&&cc.bf&&cc.bf.n_body!=null){ const NK=CM.n_lines_kmer||CM.n_lines;
     chip("ccle","CCLE cell lines","body detected in "+(100*cc.bf.n_body/NK).toFixed(0)+'% <span class="m">31-mer, '+NK.toLocaleString()+" lines</span>"); }
+  const nSt=new Set(staleRows(d).map(r=>r[0])).size;
+  if(nSt) out.push('<a class="chip stale" data-go="stale" title="evidence computed before this locus\u2019s extent or segments last changed; recomputed before release"><span class="k">stale layers</span>'+
+    nSt+' <span class="m">computed on an earlier geometry</span></a>');
   return '<div class="glance" id="glance">'+out.join("")+"</div>";
 }
 /* Section navigation, foldable reference tables and copy buttons, wired after render()
@@ -556,6 +585,7 @@ function decorate(d){
   document.querySelectorAll("#view .panel").forEach(p=>{
     const h=p.querySelector&&p.querySelector("h2"); if(!h) return;
     const t=(h.firstChild&&h.firstChild.nodeType===3?h.firstChild.textContent:h.textContent).trim();
+    const sn=staleNote(d,t); if(sn&&h.insertAdjacentHTML) h.insertAdjacentHTML("afterend",sn);
     const m=SECTIONS.find(x=>x[0].test(t));
     if(m){ p.setAttribute("data-sec",m[1]); seen.push(m); return; }
     if(FOLDS.test(t)||/^(HML-2 provirus|ERV Navigator|Expression of genes|Not present)/.test(t)){
@@ -582,6 +612,7 @@ function decorate(d){
 }
 function goSection(d,sec,quiet){
   const p=document.querySelector('#view [data-sec="'+sec+'"]'); if(!p) return;
+  if(p.tagName==="DETAILS") p.open=true;
   if(p.classList.contains("fold")&&p.classList.contains("closed")) p.querySelector("h2").onclick();
   if(p.scrollIntoView) p.scrollIntoView({behavior:quiet?"auto":"smooth",block:"start"});
   if(typeof history!=="undefined"&&history.replaceState) try{ history.replaceState(null,"","#"+d.uid+"/"+sec); }catch(_){}
@@ -694,6 +725,11 @@ function tsKey(){
     '\u2014 = no exon in the body). <b>highest samples</b>: the group\u2019s top three samples by mean coverage per unique body base per 10\u2079 aligned '+
     'bases, listed from 0.3.</span></div>';
 }
+function tsKeySimple(){
+  const sw=(op,h,lab)=>'<span style="display:inline-block;width:22px;height:'+h+'px;background:var(--cat1);opacity:'+op+';margin:0 4px 1px 10px;vertical-align:middle"></span>'+lab;
+  return '<div class="note" style="font-style:normal;margin:2px 0 6px">'+sw(0.28,10,"detected (body coverage; includes host and read-through)")+sw(1,6,"element-specific (higher of body-dominant and own sense splicing)")+
+    ' <span style="color:var(--mut)">\u00b7 share of the group\u2019s samples; \u201call readouts\u201d shows each readout, RPKM and the highest samples</span></div>';
+}
 function tsJunctions(d,meta){
   const ja=d.ts.ja; if(!ja||!ja.length||!meta.splice_excl) return "";
   const C=meta.splice_excl.codes, nm=u=>(typeof IDX!=="undefined"&&IDX&&IDX.uid2cid&&IDX.uid2cid[u])||u;   // index not loaded yet: show the uid
@@ -729,11 +765,12 @@ function tsChart(d){
     const used=new Set(), blocks=TS_PRIORITY.map(p=>[p[0],p[1].filter(n=>n in gi).map(n=>(used.add(gi[n]),gi[n]))]);
     const top=G.map((g,i)=>[ts.d[i],i]).filter(r=>!used.has(r[1])&&G[r[1]][3]>=10&&r[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,6).map(r=>r[1]);
     if(top.length) blocks.push(["highest for this locus (groups of \u2265 10)",top]);
-    return tsRows(d,blocks,meta);
+    return (TS_VIEW==="simple"?tsRowsSimple:tsRows)(d,blocks,meta);
   }
   const order=["GTEx normal","TCGA tumour","TCGA adjacent normal","TCGA metastatic","cell line (CCLE)"];
   const blocks=order.map(k=>[(TS_KIND[k]||[k])[0],G.map((g,i)=>[g,i]).filter(r=>r[0][2]===k).sort((a,b)=>a[0][1].localeCompare(b[0][1])).map(r=>r[1])]).filter(b=>b[1].length);
-  return '<div class="tsall">'+tsRows(d,blocks.slice(0,1),meta)+tsRows(d,blocks.slice(1),meta)+"</div>";
+  const RR=TS_VIEW==="simple"?tsRowsSimple:tsRows;
+  return '<div class="tsall">'+RR(d,blocks.slice(0,1),meta)+RR(d,blocks.slice(1),meta)+"</div>";
 }
 function tsContext(d,meta){
   const ts=d.ts, C=meta.cx||{}, cx=ts.cx;
@@ -810,16 +847,157 @@ function tsTvn(d,meta){
     '<div class="note">Tumours carry more intronic RNA than their normals in most projects (intron retention), so a gain without A or B '+
     "may be host transcription.</div>";
 }
+/* ---- Expression clarity (prototype 2026-11-30) ------------------------------------------------------------
+   "Expressed in tissue X" is read here as a ladder of evidence per tissue group (>= 10 samples), strongest first:
+     element-specific  at least half the samples show own sense splicing OR a body-dominant profile
+     local excess      at least half the samples show body coverage >= 2x flanking exon-free sequence (not used for
+                       intronic loci antisense to the host: stranded data puts that excess on the host strand)
+     detected only     at least half the samples have the body detected, nothing more specific
+     not detected
+   TS_VIEW "simple" draws two readouts per group (detected; the higher of body-dominant and own splicing);
+   "full" is the original four-readout chart with RPKM, exon : rest and top samples. */
+let TS_VIEW="simple", TS_SUMMARY=true;
+const TS_LADDER=[["element-specific","own sense splicing or body-dominant in \u2265 half the samples","var(--cat2)",1],
+  ["local excess","body \u2265 2\u00d7 nearby exon-free sequence in \u2265 half the samples","var(--cat5)",0.75],
+  ["detected only","body detected in \u2265 half the samples, nothing more specific \u2014 may be host or read-through","var(--cat1)",0.35],
+  ["not detected","",null,0]];
+function tsTier(d,meta,i){
+  const ts=d.ts, C=meta.cx||{}, cx=ts.cx, lxOff=!!(cx&&C.primary&&C.primary[cx[0]]==="intronic"&&C.host_orient[cx[1]]==="antisense");
+  if((ts.s[i]>=500)||(ts.b&&ts.b[i]>=500)) return 0;
+  if(ts.lx&&!lxOff&&ts.lx[i]>=500) return 1;
+  if(ts.d[i]>=500) return 2;
+  return 3;
+}
+function tsSummary(d,meta){
+  const G=meta.groups, ts=d.ts, by=[[],[],[],[]];
+  G.forEach((g,i)=>{ if(g[3]>=10) by[tsTier(d,meta,i)].push(i); });
+  const n=by.reduce((a,b)=>a+b.length,0), pc=v=>Math.round(v/10)+"%";
+  const top=(ix,f)=>ix.slice().sort((a,b)=>f(b)-f(a)).slice(0,4).map(i=>esc(G[i][1])+' <span class="m">'+pc(f(i))+"</span>").join(", ");
+  const es=i=>Math.max(ts.s[i]||0,ts.b?ts.b[i]||0:0);
+  const C=meta.cx||{}, cx=ts.cx, prim=cx&&C.primary?C.primary[cx[0]]:null;
+  // inside a host (or antisense) exon, body dominance and in-body junctions can be the host exon's own signal
+  const hostExon=prim==="exonic"&&cx[7]!==1&&["exonised","antisense_only"].includes(C.exonic_class[cx[2]]);
+  const lab0=hostExon?"body-dominant or spliced, but the element lies in a host exon, so this may be host signal":"element-specific";
+  const ctx=prim==="intronic"?" This locus is intronic, so detection alone mostly follows the host gene\u2019s pre-mRNA.":
+            (prim==="exonic"&&!(cx[7]===1))?" This locus sits in exons of a host or antisense transcript, so detection alone may be host signal.":"";
+  const line=(k,txt)=>'<div class="tsl"><span class="tsdot" style="background:'+(TS_LADDER[k][2]||"#fff")+";opacity:"+(TS_LADDER[k][3]||1)+(TS_LADDER[k][2]?"":";border:1px solid var(--axis)")+'"></span>'+txt+"</div>";
+  // (the binary one-square-per-group strip that stood here was replaced by tsStrip, card DB-11 a)
+  return '<div class="tssum"><div class="tshead"><b>Where is this element expressed?</b> Tissue groups of \u2265 10 samples ('+n+"), by the strongest evidence in at least half of the group\u2019s samples:</div>"+
+    line(0,"<b>"+by[0].length+"</b> "+lab0+(by[0].length?": "+top(by[0],es):"")+(by[0].length>4?" \u2026":""))+
+    line(1,"<b>"+by[1].length+"</b> local excess only"+(by[1].length?": "+top(by[1],i=>ts.lx[i]):""))+
+    line(2,"<b>"+by[2].length+"</b> detected only"+(by[2].length?' <span class="m">(may be host or read-through transcription)</span>':""))+
+    line(3,"<b>"+by[3].length+"</b> not detected")+
+    (ctx?'<div class="note" style="margin:3px 0 0">'+ctx.trim()+"</div>":"")+
+    "</div>";
+}
+/* Two readouts per group: detected (pale) and element-specific (dark = higher of body-dominant and own splicing). */
+function tsRowsSimple(d,idx,meta){
+  const ts=d.ts, G=meta.groups, RH=20, LW=226, BW=260, W=LW+BW+240;
+  const pc=v=>v==null||v<0?"\u2014":v===0?"0%":v<10?"<1%":Math.round(v/10)+"%";
+  let y=16, out='<text x="'+(LW+BW+10)+'" y="10" font-size="10" fill="var(--mut)">detected \u00b7 element-specific</text>';
+  for(const blk of idx){
+    if(blk[0]){ out+='<text x="0" y="'+(y+12)+'" font-size="11.5" font-weight="600" fill="var(--ink)">'+esc(blk[0])+"</text>"; y+=18; }
+    for(const i of blk[1]){ const g=G[i], few=g[3]<10, k=TS_KIND[g[2]]||[g[2],"var(--neutral)"];
+      const dv=ts.d[i], ev=Math.max(ts.s[i]||0,ts.b?ts.b[i]||0:0), t=tsTier(d,meta,i);
+      const tip=card(g[0],[["samples",g[3]+(few?" \u2014 too few for a reliable share":"")],["evidence",TS_LADDER[t][0]],["detected",pc(dv)],
+        ["body-dominant",ts.b?pc(ts.b[i]):"\u2014"],["own sense splicing",ts.s[i]>=0?pc(ts.s[i]):"no junction data"]],k[1]);
+      out+='<g'+tipA(tip)+'><rect x="0" y="'+y+'" width="'+W+'" height="'+RH+'" fill="transparent"/>'+
+        '<text x="'+(LW-6)+'" y="'+(y+14)+'" font-size="11" text-anchor="end" fill="'+(few?"var(--mut)":"var(--ink)")+'">'+esc(g[1])+' <tspan fill="var(--mut)">('+g[3]+")</tspan></text>"+
+        '<rect x="'+LW+'" y="'+(y+3)+'" width="'+BW+'" height="'+(RH-6)+'" fill="var(--maptrack)"/>'+
+        (dv>0?'<rect x="'+LW+'" y="'+(y+3)+'" width="'+Math.max(1.5,BW*dv/1000)+'" height="'+(RH-6)+'" fill="'+k[1]+'" fill-opacity="'+(few?0.15:0.28)+'"/>':"")+
+        (ev>0?'<rect x="'+LW+'" y="'+(y+7)+'" width="'+Math.max(1.5,BW*ev/1000)+'" height="'+(RH-14)+'" fill="'+k[1]+'" fill-opacity="'+(few?0.5:1)+'"/>':"")+
+        '<text x="'+(LW+BW+10)+'" y="'+(y+14)+'" font-size="10.5" fill="var(--ink)">'+pc(dv)+' <tspan fill="var(--mut)">\u00b7</tspan> '+pc(ev)+"</text></g>";
+      y+=RH; }
+    y+=6; }
+  const ax=[0,0.5,1].map(f=>'<line x1="'+(LW+BW*f)+'" y1="0" x2="'+(LW+BW*f)+'" y2="'+(y-6)+'" stroke="var(--axis)" stroke-width="0.5"'+(f===0.5?' stroke-dasharray="3,3"':"")+
+    '/><text x="'+(LW+BW*f)+'" y="'+(y+8)+'" font-size="10" text-anchor="'+(f===1?"end":"middle")+'" fill="var(--mut)">'+(f*100)+"%</text>").join("");
+  return '<svg class="tsbars" viewBox="0 0 '+W+" "+(y+13)+'" width="100%" style="max-width:'+W+'px">'+out+ax+"</svg>";
+}
+/* ---- Tissue strip (card DB-11 a, 2026-12-01) --------------------------------------------------------------
+   One labelled block per sample kind; one column per tissue group, ordered by organ (TS_ORGANS maps GTEx tissue names
+   and TCGA project codes to 32 organs, page-side), same order in every block; three graded rows per column: detected,
+   body-dominant, own sense splicing (>= splice_min_reads split reads on the element's strand with an end in the element).
+   Fill opacity = 0.12 + 0.88 x share of the group's samples. Hovering a column highlights that organ in every block. */
+let TS_BARS=false;
+const TS_ORGANS=[["Brain",/Brain - |TCGA (GBM|LGG) /],["Pituitary",/Pituitary/],["Eye",/TCGA UVM /],["Head & neck",/Salivary|TCGA HNSC /],
+  ["Thyroid",/Thyroid|TCGA THCA /],["Thymus",/TCGA THYM /],["Lung",/GTEx Lung|TCGA LU(AD|SC) /],["Pleura",/TCGA MESO /],["Breast",/Breast|TCGA BRCA /],
+  ["Heart",/Heart/],["Arteries",/Artery/],["Esophagus",/Esophagus|TCGA ESCA /],["Stomach",/GTEx Stomach|TCGA STAD /],["Small intestine",/Small Intestine/],
+  ["Colon & rectum",/Colon|TCGA (COAD|READ) /],["Liver & bile duct",/GTEx Liver|TCGA (LIHC|CHOL) /],["Pancreas",/Pancreas|TCGA PAAD /],
+  ["Kidney",/Kidney|TCGA (KIRC|KIRP|KICH) /],["Adrenal",/Adrenal|TCGA (ACC|PCPG) /],["Bladder",/Bladder|TCGA BLCA /],["Prostate",/Prostate|TCGA PRAD /],
+  ["Testis",/Testis|TCGA TGCT /],["Ovary & fallopian tube",/Ovary|Fallopian|TCGA OV /],["Uterus",/Uterus|TCGA (UCEC|UCS) /],["Cervix & vagina",/Cervix|Vagina|TCGA CESC /],
+  ["Skin",/Skin|TCGA SKCM /],["Adipose",/Adipose/],["Muscle & soft tissue",/Muscle|TCGA SARC /],["Nerve",/Nerve/],
+  ["Blood",/Whole Blood|Leukemia cell line|TCGA LAML |CCLE haematopoietic/],["Lymphoid",/Spleen|EBV|TCGA DLBC /],["Cultured cells",/Cultured fibroblasts|^CCLE$/]];
+// shared by the tissue and RNA Atlas strips: consecutive items with the same key form a section;
+// sections are separated by a gap and labelled underneath on up to three staggered lines.
+const RUN_GAP=4;
+function runLayout(keys,x0,cw){ const xs=[], runs=[]; let x=x0;
+  keys.forEach((k,j)=>{ if(j>0&&k!==keys[j-1]) x+=RUN_GAP; if(j===0||k!==keys[j-1]) runs.push({k,a:x}); xs.push(x); runs[runs.length-1].b=x+cw-1; x+=cw; });
+  return {xs,runs,end:x}; }
+function runLabels(runs,y,names,attr){ const ends=[-1e9,-1e9,-1e9]; let out="", used=1, xmax=0;
+  runs.forEach(r=>{ const nm=names(r.k), at=attr?attr(r.k):"";
+    out+='<line'+at+' x1="'+r.a+'" y1="'+(y+1)+'" x2="'+r.b+'" y2="'+(y+1)+'" stroke="var(--axis)" stroke-width="1.2"><title>'+esc(nm[0])+"</title></line>";
+    let done=false;
+    for(const t of nm){ const w=t.length*5.1+2; for(let row=0;row<3&&!done;row++){ if(r.a>=ends[row]+6){
+      if(row) out+='<line'+at+' x1="'+(r.a+0.5)+'" y1="'+(y+1)+'" x2="'+(r.a+0.5)+'" y2="'+(y+3+row*9)+'" stroke="var(--line)" stroke-width="0.8"/>';
+      out+='<text'+at+' x="'+r.a+'" y="'+(y+10+row*9)+'" font-size="8.5" fill="var(--mut)">'+esc(t)+"<title>"+esc(nm[0])+"</title></text>";
+      ends[row]=r.a+w; xmax=Math.max(xmax,r.a+w); used=Math.max(used,row+1); done=true; } } if(done) break; } });
+  return [out,10+(used-1)*9,xmax]; }
+const TS_SHORT=["Brain","Pit.","Eye","H&N","Thyr.","Thym.","Lung","Pleura","Breast","Heart","Art.","Esoph.","Stom.","SI","Colon","Liver","Panc.","Kidney","Adr.","Bladder","Prost.","Testis","Ovary","Uterus","Cervix","Skin","Adip.","Muscle","Nerve","Blood","Lymph.","Cult."];
+const TS_BLOCKS=[["GTEx normal","GTEx normal"],["TCGA adjacent normal","TCGA adjacent normal"],["TCGA tumour","TCGA tumour"],["TCGA metastatic","TCGA metastatic"],["cell line (CCLE)","CCLE cell lines"]];
+const TS_READ=[["detected","#0072B2"],["body-dominant","#009E73"],["own splicing","#D55E00"]];
+function tsOrgan(name){ for(let i=0;i<TS_ORGANS.length;i++) if(TS_ORGANS[i][1].test(name)) return i; return 99; }
+// tissue strip: one block per sample kind, one column per tissue group (ordered by organ, same order in every block),
+// three graded rows = share of the group's samples with each readout; hovering a column highlights that organ everywhere.
+function tsStrip(d,meta){
+  const G=meta.groups, ts=d.ts, pc=v=>v==null||v<0?"\u2014":v===0?"0%":v<10?"<1%":Math.round(v/10)+"%";
+  const oname=o=>o===99?["other","other"]:[TS_ORGANS[o][0],TS_SHORT[o]];
+  const CW=9, CH=8, LW=110; let y=0, out="", Wmax=0;
+  for(const [kind,title] of TS_BLOCKS){
+    const ix=G.map((g,i)=>i).filter(i=>G[i][2]===kind).sort((a,b)=>tsOrgan(G[a][0])-tsOrgan(G[b][0])||G[a][1].localeCompare(G[b][1])); if(!ix.length) continue;
+    const L=runLayout(ix.map(i=>tsOrgan(G[i][0])),LW,CW);
+    out+='<text x="0" y="'+(y+10)+'" font-size="11" font-weight="600" fill="var(--ink)">'+esc(title)+' <tspan fill="var(--mut)" font-weight="400">('+ix.length+")</tspan></text>";
+    y+=14;
+    TS_READ.forEach((r,q)=>out+='<text x="'+(LW-6)+'" y="'+(y+q*(CH+1)+6.8)+'" font-size="8.5" text-anchor="end" fill="var(--mut)">'+r[0]+"</text>");
+    ix.forEach((i,j)=>{ const g=G[i], o=tsOrgan(g[0]), few=g[3]<10, cx=L.xs[j];
+      const vals=[ts.d[i], ts.b?ts.b[i]:null, g[4]?ts.s[i]:null];
+      const tip=card(g[0],[["organ",oname(o)[0]+" \u00b7 "+g[2]],
+        ["detected (coverage per base > 1)",pc(vals[0])+" of "+g[3]+" samples"],
+        ["body-dominant (> 2\u00d7 each flank)",vals[1]==null?"\u2014":pc(vals[1])+" of "+g[3]+" samples"],
+        ["own sense splicing (\u2265 "+meta.splice_min_reads+" split reads, an end in the element)",g[4]&&vals[2]!=null&&vals[2]>=0?pc(vals[2])+" of "+g[4]+" samples with junction data":"no junction data"],
+        ...(ts.he?[["host gene expressed (\u2265 1 RPKM)",pc(ts.he[i])+" of "+g[3]+" samples"]]:[]),
+        ...(few?[["note","fewer than 10 samples \u2014 shares are unreliable"]]:[])],"var(--ink)");
+      let c='<g data-org="'+o+'"'+tipA(tip)+'><rect x="'+(cx-0.5)+'" y="'+(y-0.5)+'" width="'+CW+'" height="'+(3*(CH+1))+'" fill="#fff"'+(few?' stroke="var(--axis)" stroke-width="0.7" stroke-dasharray="1.5,1.2"':' stroke="none"')+"/>";
+      vals.forEach((v,q)=>{ const yy=y+q*(CH+1);
+        if(v==null||v<0) c+='<rect x="'+cx+'" y="'+yy+'" width="'+(CW-1)+'" height="'+CH+'" fill="#e4e4ea"/>';
+        else c+='<rect x="'+cx+'" y="'+yy+'" width="'+(CW-1)+'" height="'+CH+'" fill="'+(v>0?TS_READ[q][1]:"#fff")+'"'+(v>0?' fill-opacity="'+(0.12+0.88*v/1000).toFixed(2)+'"':' stroke="var(--line)" stroke-width="0.6"')+"/>"; });
+      out+=c+"</g>"; });
+    y+=3*(CH+1);
+    const [lab,lh,lx]=runLabels(L.runs,y,oname,k=>' data-org="'+k+'"'); out+=lab;
+    Wmax=Math.max(Wmax,L.end,lx); y+=lh+10; }
+  const sw=(col,lab)=>'<span style="display:inline-block;width:30px;height:8px;margin:0 4px 0 10px;vertical-align:0;background:linear-gradient(90deg,'+col+'22,'+col+')"></span>'+lab;
+  const key='<div class="note" style="font-style:normal;margin:2px 0 6px">Share of the group\u2019s samples:'+TS_READ.map(r=>sw(r[1],r[0])).join("")+
+    ' <span class="m">\u00b7 one column per tissue group, ordered by organ (same order in every block); grey = no junction data; dashed = fewer than 10 samples; hover a column for values and sample counts, and to highlight that organ in every block</span></div>';
+  return key+'<svg class="tsstrip" viewBox="0 0 '+Wmax+" "+y+'" width="100%" style="max-width:'+Wmax+'px">'+out+"</svg>";
+}
+if(typeof document!=="undefined") document.addEventListener("mouseover",e=>{
+  const g=e.target&&e.target.closest?e.target.closest("svg.tsstrip [data-org]"):null;
+  document.querySelectorAll("svg.tsstrip.hl").forEach(s=>{ if(!g||!s.contains(g)) s.classList.remove("hl"); });
+  if(!g) return; const s=g.closest("svg"), o=g.getAttribute("data-org"); s.classList.add("hl");
+  s.querySelectorAll("[data-org]").forEach(x=>x.classList.toggle("on",x.getAttribute("data-org")===o)); });
 function tissuePanel(d){
   const meta=(LOOKUP||{}).tissue; if(!meta||!d.ts) return "";
   return '<div class="panel" id="tspanel"><h2>Primary tissues \u2014 TCGA, GTEx and CCLE (recount3, Snaptron)'+
-    '<span class="dlbtns"><button class="ucsc tsv'+(TS_ALL?"":" on")+'" data-ts="0">priority groups</button>'+
-    '<button class="ucsc tsv'+(TS_ALL?" on":"")+'" data-ts="1">all '+meta.groups.length+" groups</button>"+dlt("tissues","TSV","every value in this panel for all "+meta.groups.length+" groups, plus the tumour vs normal table")+"</span></h2>"+
-    tsContext(d,meta)+tsStrand(d)+tsHost(d,meta)+tsKey()+'<div id="tschart">'+tsChart(d)+"</div>"+tsJunctions(d,meta)+
-    how("How to read the bars and numbers","Bars per group: share of samples with the body <b>detected</b> (recount3 coverage over the locus\u2019s unique segments, coverage per base (cpb) > 1); share <b>body-dominant</b> (detected, and mean coverage over the body more than twice that over each unique flank, which rejects read-through from surrounding transcription); share with \u2265 "+meta.splice_min_reads+" split reads on the element\u2019s own strand with an end in its body "+
+    '<span class="dlbtns"><button class="ucsc tsbars'+(TS_BARS?" on":"")+'" title="bar charts per tissue group (priority groups, all groups, all readouts)">bar charts</button>'+
+    (TS_BARS?'<button class="ucsc tsv'+(TS_ALL?"":" on")+'" data-ts="0">priority groups</button>'+
+    '<button class="ucsc tsv'+(TS_ALL?" on":"")+'" data-ts="1">all '+meta.groups.length+" groups</button>"+
+    '<button class="ucsc tsview'+(TS_VIEW==="full"?" on":"")+'" title="show all four readouts per group, with median RPKM, exon : rest and the highest samples">all readouts</button>':"")+dlt("tissues","TSV","every value in this panel for all "+meta.groups.length+" groups, plus the tumour vs normal table")+"</span></h2>"+
+    (TS_SUMMARY?tsSummary(d,meta):"")+tsStrip(d,meta)+tsContext(d,meta)+tsStrand(d)+tsHost(d,meta)+
+    (TS_BARS?(TS_VIEW==="simple"?tsKeySimple():tsKey())+'<div id="tschart">'+tsChart(d)+"</div>":"")+tsJunctions(d,meta)+
+    how("How to read the strip, bars and numbers","<b>Strip</b>: one block per sample kind (GTEx normal, TCGA adjacent normal, TCGA tumour, TCGA metastatic, CCLE), one column per tissue group, ordered by organ in the same order in every block (GTEx tissues and TCGA projects are mapped to the organ they come from; organs are labelled under each block). The three rows of a column are the shares of the group\u2019s samples with the body detected, body-dominant, and with own sense splicing, darker for a larger share; hover a column for the shares with their sample counts and to highlight that organ in every block. A dashed column has fewer than 10 samples; a grey cell means the group has no junction data. Bars per group (behind \u201cbar charts\u201d): share of samples with the body <b>detected</b> (recount3 coverage over the locus\u2019s unique segments, coverage per base (cpb) > 1); share <b>body-dominant</b> (detected, and mean coverage over the body more than twice that over each unique flank, which rejects read-through from surrounding transcription); share with \u2265 "+meta.splice_min_reads+" split reads on the element\u2019s own strand with an end in its body "+
     "(Snaptron; summed over its junctions; junctions that cannot be assigned to one locus are left out \u2014 see the list below the chart). <b>Local excess</b> (outlined): detected, and body coverage at least twice that of exon-free sequence 2\u201310 kb either side; not shown for intronic elements antisense to their host, where stranded RNA-seq puts that excess on the host strand. <b>Host</b> (grey, right): share of samples expressing the host gene (GENCODE v50 exons outside HERVs, \u2265 1 RPKM). Numbers: detected \u00b7 body-dominant \u00b7 local excess \u00b7 spliced. Samples in brackets; grey labels have fewer than 10. "+
-    meta.excluded_samples+" samples without a tissue label or with very low coverage are excluded.")+
-    '<div class="note">Detection in intron-rich samples partly reflects host pre-mRNA; own splicing does not.</div>'+
+    meta.excluded_samples+" samples without a tissue label or with very low coverage are excluded. Detection in intron-rich samples partly reflects host pre-mRNA; own splicing does not. "+
+    "The bar charts draw two readouts per group: <b>detected</b>, and <b>element-specific</b> = the higher of body-dominant and own sense splicing; \u201call readouts\u201d shows each readout with RPKM, exon : rest and the highest samples. "+
+    "The summary at the top counts groups of \u2265 10 samples by the strongest of these readouts reached by at least half the group\u2019s samples.")+
     tsTvn(d,meta)+"</div>";
 }
 function cclePanel(d){
@@ -863,12 +1041,12 @@ function cclePanel(d){
   } else km='<div><h3>31-mer (locus-unique k-mers)</h3><div class="note">no locus-unique 31-mer in the body: '+
     "k-mer evidence cannot be attributed to this locus (see mappability)</div></div>";
   return '<div class="panel"><h2>CCLE expression \u2014 '+NL.toLocaleString()+' cancer cell lines<span class="dlbtns">'+dlt("ccle","TSV","per-tissue counts for both readouts")+'</span></h2><div class="ccgrid">'+
-    tel+km+(cc.tel||(bf&&bf.tis)?telChart+kmChart:"")+'</div><div class="note" style="margin-top:8px">Two independent readouts of the same public CCLE RNA-seq runs: '+
+    tel+km+(cc.tel||(bf&&bf.tis)?telChart+kmChart:"")+'</div><details class="how"><summary>About the two readouts</summary><div class="note">Two independent readouts of the same public CCLE RNA-seq runs: '+
     "Telescope reassigns multi-mapping reads by EM; the 31-mer readout asks whether k-mers unique to this locus occur in "+
     "each run. Where they disagree, the number of unique k-mers the locus has (mappability lanes, CCLE 31-mer lane) "+
     "is usually why."+(NK<NL?" The 31-mer readout uses "+NK.toLocaleString()+" of the "+NL.toLocaleString()+" runs: "+
       (NL-NK)+" runs whose k-mer records are ~25\u201330\u00d7 sparser than the rest (normal aligned coverage) are left out of it.":"")+
-    "</div></div>";
+    "</div></details></div>";
 }
 /* FASTA of the locus body, fetched on click from the UCSC Genome Browser REST API.
    One request per click (guarded to at most one per second), strand-aware via
@@ -2053,13 +2231,70 @@ function geneExprPanel(d){
 }
 
 // RNA Atlas Telescope TPM (RetroelementDB; Russ & Iordanskiy 2025; RNA Atlas GSE138734), D45.
-// One row per organ system within a sample type; bars = share of samples >= 1 TPM in the polyA
-// (solid) and total-RNA (outlined) library; diamond = recount3 coverage detection share in the
-// matched GTEx tissue group(s) (tissue rows only), i.e. our alignment-free-of-Telescope readout.
+/* Cards DB-07 a, DB-08 a, DB-09 a (2026-12-01). RA_VIEW "strip" (default): summary with the reading line + one cell per
+   sample, polyA row above total-RNA row, colour = TPM bin. "rows" ("by organ system" button): one row per organ system
+   within a sample type; bars = share of samples >= 1 TPM in the polyA (solid) and total-RNA (outlined) library. The GTEx
+   diamond of the earlier chart is dropped (DB-08 a): this panel shows RNA Atlas data only. Header counts come from
+   lookup.rna_atlas.libs (298 samples, 591 libraries in build v2.14). */
+let RA_VIEW="strip";
+const RA_BINS=[[0.1,"< 0.1","#ffffff"],[1,"0.1\u20131","#DCEAF6"],[10,"1\u201310","#8DB9DE"],[100,"10\u2013100","#3A7FBF"],[Infinity,"\u2265 100","#0B3D73"]];
+function raBin(v){ for(let k=0;k<RA_BINS.length;k++) if(v<RA_BINS[k][0]) return k; return RA_BINS.length-1; }
 function rnaAtlasPanel(d){
-  const m=(LOOKUP||{}).rna_atlas, T=((LOOKUP||{}).tissue||{});
+  const m=(LOOKUP||{}).rna_atlas; if(!m) return "";
+  if(RA_VIEW==="rows") return rnaAtlasPanelRows(d);
+  const NS=new Set(m.libs.map(l=>l[2]+"|"+l[1])).size, NL=m.libs.length;
+  const head='<div class="panel" id="rapanel"><h2>RNA Atlas \u2014 '+NS+" samples, "+NL+" libraries (polyA and total RNA)"+
+    '<span class="dlbtns"><button class="ucsc raview" title="the earlier chart: share of samples at \u2265 1 TPM per organ system">by organ system</button>'+dlt("rna","TSV","TPM for every RNA Atlas library")+"</span></h2>"+
+    '<div class="note" style="margin:-2px 0 6px">Telescope TPM from RetroelementDB (Russ &amp; Iordanskiy, <i>Mobile DNA</i> 2025) of the RNA Atlas (Lorenzi et al. 2021, GSE138734); Telescope loci only.</div>';
+  const isTel=(d.aliases||[]).some(a=>a.alias_type==="telescope_id");
+  if(!isTel) return head+'<div class="note">not a Telescope locus \u2014 the RNA Atlas quantification covers Telescope loci only.</div></div>';
+  const L=m.libs, val={}; (d.ra||[]).forEach(v=>{val[v[0]]=v[1]/100;});
+  // samples: name -> {type, system, v:[polyA, total]} (a sample has one library of each kind; 1 sample has polyA only)
+  const S={}; L.forEach((l,i)=>{ const k=l[2]+"|"+l[1], o=(S[k]=S[k]||{n:l[1],t:l[2],s:l[3],v:[null,null]}); o.v[l[4]]=val[i]||0; });
+  const all=Object.values(S), nA=all.filter(x=>x.v[0]!=null).length, nT=all.filter(x=>x.v[1]!=null).length;
+  const dA=all.filter(x=>(x.v[0]||0)>=m.detect_tpm).length, dT=all.filter(x=>(x.v[1]||0)>=m.detect_tpm).length;
+  const fmt1=v=>v==null?"\u2014":v>=100?Math.round(v).toLocaleString():v>=10?v.toFixed(0):v>=1?v.toFixed(1):v>0?v.toFixed(2):"0";
+  // one-line reading of the polyA / total contrast
+  const C=((LOOKUP||{}).tissue||{}).cx||{}, cx=(d.ts||{}).cx, intr=cx&&C.primary&&C.primary[cx[0]]==="intronic";
+  let verdict;
+  if(!dA&&!dT) verdict="Below "+m.detect_tpm+" TPM in every library.";
+  else if(dA+dT<10) verdict="Sporadic: \u2265 "+m.detect_tpm+" TPM in only "+(dA+dT)+" librar"+(dA+dT===1?"y":"ies")+" \u2014 too few to read the polyA / total contrast.";
+  else if(dT>=3*Math.max(dA,1)&&dT>=10) verdict="Seen mainly in <b>total RNA</b>, which keeps unspliced and intronic RNA: consistent with nuclear or pre-mRNA signal"+(intr?" \u2014 this locus is intronic, so most likely its host gene\u2019s pre-mRNA":"")+", not a processed transcript.";
+  else if(dA>=3*Math.max(dT,1)&&dA>=10) verdict="Seen mainly in <b>polyA</b> libraries: a polyadenylated transcript.";
+  else verdict="Seen in <b>both</b> library types: consistent with a processed (polyadenylated) transcript"+(intr?" or with host-gene signal (intronic locus)":"")+".";
+  const top=all.filter(x=>Math.max(x.v[0]||0,x.v[1]||0)>=m.detect_tpm).sort((a,b)=>Math.max(b.v[0]||0,b.v[1]||0)-Math.max(a.v[0]||0,a.v[1]||0)).slice(0,4)
+    .map(x=>esc(x.n)+' <span class="m">'+fmt1(x.v[0])+" / "+fmt1(x.v[1])+"</span>").join(", ");
+  const sum='<div class="tssum"><div class="tshead"><b>\u2265 '+m.detect_tpm+' TPM in '+dA+" of "+nA+" polyA and "+dT+" of "+nT+" total-RNA libraries.</b></div>"+
+    '<div class="tsl">'+verdict+"</div>"+(top?'<div class="tsl"><span class="m">highest (polyA / total TPM):</span> '+top+"</div>":"")+"</div>";
+  // strip: one block per sample type; within a block samples ordered by organ system, then name
+  const TY=[["tissue","Tissues"],["cancer cell line","Cancer cell lines"],["cell line","Other cell lines"],["cell type","Primary cell types"]];
+  const CW=6, CH=11, LW=110; let y=0, out="", Wmax=0;
+  for(const [ty,tl] of TY){
+    const xs=all.filter(x=>x.t===ty).sort((a,b)=>a.s.localeCompare(b.s)||a.n.localeCompare(b.n)); if(!xs.length) continue;
+    out+='<text x="0" y="'+(y+10)+'" font-size="11" font-weight="600" fill="var(--ink)">'+esc(tl)+' <tspan fill="var(--mut)" font-weight="400">('+xs.length+")</tspan></text>";
+    y+=14; const RL=runLayout(xs.map(x=>x.s),LW,CW);
+    ["polyA","total"].forEach((lab,k)=>{
+      out+='<text x="'+(LW-6)+'" y="'+(y+9)+'" font-size="9.5" text-anchor="end" fill="var(--mut)">'+lab+"</text>";
+      xs.forEach((x,j)=>{ const v=x.v[k], b=v==null?-1:raBin(v);
+        out+='<rect x="'+RL.xs[j]+'" y="'+y+'" width="'+(CW-1)+'" height="'+CH+'" fill="'+(b<0?"none":RA_BINS[b][2])+'" stroke="'+(b<=0?"var(--line)":"none")+'" stroke-width="0.6"'+
+          tipA(card(x.n,[["type / system",x.t+" \u00b7 "+x.s],["polyA TPM",fmt1(x.v[0])],["total-RNA TPM",fmt1(x.v[1])]],"var(--cat1)"))+"/>"; });
+      y+=CH+1; });
+    // organ-system sections under the block, every one labelled (staggered lines)
+    const [lab,lh,lx]=runLabels(RL.runs,y,k=>[k,k.split(" ")[0]]); out+=lab;
+    Wmax=Math.max(Wmax,RL.end,lx); y+=lh+10; }
+  const key='<div class="note" style="font-style:normal;margin:2px 0 6px">TPM: '+RA_BINS.map(b=>'<span style="display:inline-block;width:12px;height:10px;background:'+b[2]+
+    ';border:1px solid var(--line);vertical-align:-1px;margin:0 3px 0 8px"></span>'+b[1]).join("")+
+    ' <span class="m">\u00b7 one cell per sample; hover for values; organ systems are labelled under each block</span></div>';
+  return head+sum+key+'<svg class="rastrip" viewBox="0 0 '+Wmax+" "+y+'" width="100%" style="max-width:'+Wmax+'px">'+out+"</svg>"+
+    how("Why polyA and total RNA differ","PolyA selection keeps processed, polyadenylated transcripts. Total-RNA libraries (rRNA-depleted) also keep unspliced, intronic and other non-polyadenylated RNA. An element seen in total RNA but not in polyA is usually carried by pre-mRNA or nuclear RNA \u2014 for an intronic locus, typically its host gene \u2014 rather than transcribed as its own processed RNA. Telescope reassigns multi-mapping reads by EM, so values at loci with little unique sequence depend on that reassignment (see the mappability lanes on the map).")+
+    "</div>";
+}
+function rnaAtlasPanelRows(d){
+  const m=(LOOKUP||{}).rna_atlas;
   if(!m) return "";
-  const head='<div class="panel"><h2>RNA Atlas \u2014 Telescope TPM, 295 samples \u00d7 polyA and total RNA<span class="dlbtns" id="radl"></span></h2>'+
+  const NS=new Set(m.libs.map(l=>l[2]+"|"+l[1])).size, NL=m.libs.length;
+  const btns='<span class="dlbtns"><button class="ucsc raview on" title="back to the sample strip">by organ system</button>'+dlt("rna","TSV","TPM for every RNA Atlas library")+"</span>";
+  const head='<div class="panel" id="rapanel"><h2>RNA Atlas \u2014 '+NS+" samples, "+NL+" libraries (polyA and total RNA)"+btns+"</h2>"+
     '<div class="note" style="margin:-2px 0 6px">RetroelementDB quantification (Russ &amp; Iordanskiy, <i>Mobile DNA</i> 2025) of the RNA Atlas (GSE138734)</div>';
   const isTel=(d.aliases||[]).some(a=>a.alias_type==="telescope_id");
   if(!isTel) return head+'<div class="note">not a Telescope locus \u2014 the RNA Atlas quantification covers Telescope loci only.</div></div>';
@@ -2069,7 +2304,6 @@ function rnaAtlasPanel(d){
   const rows={};   // type|system -> {samples: {name: [polyA, total]}}
   L.forEach((l,i)=>{ const k=l[2]+"|"+l[3]; (rows[k]=rows[k]||{t:l[2],s:l[3],sm:{}});
     const o=(rows[k].sm[l[1]]=rows[k].sm[l[1]]||[null,null]); o[l[4]]=val[i]||0; });
-  const gd=(d.ts||{}).d, TG=T.groups||[];
   const fmt1=v=>v==null?"\u2014":v>=100?Math.round(v).toLocaleString():v>=10?v.toFixed(0):v>=1?v.toFixed(1):v>0?v.toFixed(2):"0";
   const RH=17, LW=172, BW=150, W_=LW+BW+96;
   const col=(types)=>{
@@ -2081,22 +2315,16 @@ function rnaAtlasPanel(d){
         const sm=Object.entries(r.sm), N=sm.length;
         const na=sm.filter(([,v])=>v[0]!=null).length, nt=sm.filter(([,v])=>v[1]!=null).length;
         const pa=sm.filter(([,v])=>v[0]>=m.detect_tpm).length, pt=sm.filter(([,v])=>v[1]>=m.detect_tpm).length;
-        let gx=null, gl=[];
-        if(ty==="tissue"&&gd){ const sh=[]; sm.forEach(([nm])=>{ const g=m.gtex[nm]; if(g){ const v=g.reduce((p_,q_)=>p_+gd[q_],0)/g.length/1000; sh.push(v); gl.push(nm.replace(" tissue","")+" \u2192 "+g.map(q_=>TG[q_][1]+" "+Math.round(gd[q_]/10)+"%").join(", ")); } });
-          if(sh.length) gx=sh.reduce((p_,q_)=>p_+q_,0)/sh.length; }
         const top=sm.filter(([,v])=>(v[0]||0)>0||(v[1]||0)>0).sort((a,b)=>Math.max(b[1][0]||0,b[1][1]||0)-Math.max(a[1][0]||0,a[1][1]||0)).slice(0,8)
           .map(([nm,v])=>nm+": "+fmt1(v[0])+" / "+fmt1(v[1]));
         const tp=card(r.s+" \u2014 "+tl.toLowerCase()+" ("+N+" sample"+(N>1?"s":"")+")",[
           ["\u2265 "+m.detect_tpm+" TPM, polyA",pa+" of "+na],["\u2265 "+m.detect_tpm+" TPM, total RNA",pt+" of "+nt],
-          ["highest (polyA / total TPM)",top.join("; ")||"none \u2265 "+m.min_tpm_stored],
-          ...(gl.length?[["matched GTEx coverage (detected)",gl.join("; ")]]:[])],"var(--cat1)");
-        const xa=v=>LW+BW*v;
+          ["highest (polyA / total TPM)",top.join("; ")||"none \u2265 "+m.min_tpm_stored]],"var(--cat1)");
         out+='<g'+tipA(tp)+'><rect x="0" y="'+y+'" width="'+W_+'" height="'+RH+'" fill="transparent"/>'+
           '<text x="'+(LW-6)+'" y="'+(y+12)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">'+esc(r.s)+' ('+N+')</text>'+
           '<rect x="'+LW+'" y="'+(y+3)+'" width="'+BW+'" height="11" fill="var(--maptrack)"/>'+
           (na?'<rect x="'+LW+'" y="'+(y+3)+'" width="'+(BW*pa/na).toFixed(1)+'" height="5" fill="var(--cat1)"/>':'')+
           (nt?'<rect x="'+LW+'" y="'+(y+9)+'" width="'+Math.max(0,BW*pt/nt-0.6).toFixed(1)+'" height="4.4" fill="#fff" stroke="var(--cat1)" stroke-width="0.9"/>':'')+
-          (gx!=null?'<path d="M'+xa(gx).toFixed(1)+' '+(y+2)+' l3.5 6.5 l-3.5 6.5 l-3.5 -6.5 z" fill="var(--ink)" fill-opacity="0.75"/>':'')+
           '<text x="'+(LW+BW+6)+'" y="'+(y+12)+'" font-size="10" fill="var(--mut)">'+pa+'/'+na+' \u00b7 '+pt+'/'+nt+'</text></g>';
         y+=RH+1; });
       y+=6; });
@@ -2105,9 +2333,8 @@ function rnaAtlasPanel(d){
   const key='<div class="note ikey" style="font-style:normal;margin:4px 0">'+
     '<svg width="22" height="10"><rect x="0" y="2" width="22" height="5" fill="var(--cat1)"/></svg> share of samples \u2265 '+m.detect_tpm+' TPM, polyA library \u00b7 '+
     '<svg width="22" height="10"><rect x="0.5" y="2" width="21" height="5" fill="#fff" stroke="var(--cat1)"/></svg> the same, total-RNA library \u00b7 '+
-    '<svg width="10" height="12"><path d="M5 0 l4 6 l-4 6 l-4 -6 z" fill="var(--ink)" fill-opacity="0.75"/></svg> recount3 coverage detection (coverage per base &gt; 1) in the matched GTEx tissue(s) \u00b7 '+
-    'numbers: samples \u2265 '+m.detect_tpm+' TPM, polyA \u00b7 total. Total RNA keeps unspliced and intronic RNA, so intronic loci light up there far more than in polyA or in GTEx (polyA).</div>';
-  return head.replace('<span class="dlbtns" id="radl"></span>','<span class="dlbtns">'+dlt("rna","TSV","TPM for every RNA Atlas library")+"</span>")+
+    'numbers: samples \u2265 '+m.detect_tpm+' TPM, polyA \u00b7 total. Total RNA keeps unspliced and intronic RNA, so intronic loci light up there far more than in polyA.</div>';
+  return head+
     key+'<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">'+col(TY.slice(0,3))+col(TY.slice(3))+"</div></div>";
 }
 
@@ -2252,4 +2479,114 @@ function covLanes(d,co,lanes,USED,x,w0,w1,W,L,R){
         UQ==null?[]:[["unique 100-mers (Umap)",Math.round(100*UQ[q])+"% of the bin"+(UQ[q]<0.5?" \u2014 hatched: coverage depends on where shared reads were placed":"")]]),"var(--maptrack)");
       g+='<rect x="'+xa.toFixed(1)+'" y="0" width="'+Math.max(0.6,xb-xa).toFixed(1)+'" height="'+TH+'" fill="transparent"'+tipA(tp)+'/>'; }
     return g;}});
+}
+
+/* D85 catalog status / curation tier and D86 assembly-level group, shown under the identifier block. */
+function statusLine(d){
+  // One "status & caveats" box (stage-2 rebuild, user's choice 2026-11-30): each item is a one-line headline with its
+  // details folded underneath. Class names (cstat, agrp, sgrp, leak, stalelist) are kept for the render tests.
+  const c=d.cs, g=d.ag, items=[];
+  if(c&&c.st&&c.st!=="main")
+    items.push(cavItem("cstat filt","#8a8a92","<b>Filtered from the main catalog: "+esc(FILTERED_HEAD[c.st]||c.st)+"</b> \u2014 kept with all its data and identifiers; hidden from Browse unless \u201cinclude filtered loci\u201d is ticked",
+      c.why?esc(c.why):""));
+  else if(c&&c.tier==="registered_not_curated")
+    items.push(cavItem("cstat","#8a8a92","<b>Registered, not curated</b> ("+esc(c.sc||"")+") \u2014 kept in the catalog and its annotation as a read sink; per-locus reconciliation is paused for this class",""));
+  else if(c&&c.ex)
+    items.push(cavItem("cstat","#8a8a92","In a registered-only class ("+esc(c.sc||"")+") but curated: "+esc(c.ex),""));
+  if(g){
+    const ms=(g.m||[]).slice(0,40).map(x=>'<a class="mono" href="#'+esc(x[0])+'">'+esc(x[1])+"</a>").join(", ");
+    items.push(cavItem("agrp","#9bb7d4","<b>Assembly-level group "+esc(g.id)+"</b>: "+g.n+" loci that cannot be told apart at the assembly level",
+      "Locus \u00b1 2 kb \u2265 99.5% identical; the grouped annotation treats them as one locus of effective length "+g.eff.toLocaleString()+" bp. Other members: "+ms+
+      ((g.m||[]).length>40?" \u2026 ("+(g.m.length-40)+" more)":"")));
+  }
+  items.push(...sensItems(d), ...leakItems(d));
+  const st=staleList(d); if(st) items.push(st);
+  return items.length?'<div class="caveats"><div class="cavh">Status &amp; caveats</div>'+items.join("")+"</div>":"";
+}
+/* One caveat row: headline always visible; body (if any) folded. */
+function cavItem(cls,col,head,body){
+  return body?'<details class="note cav '+cls+'" style="border-left-color:'+col+'"><summary>'+head+'</summary><div class="cavb">'+body+"</div></details>"
+             :'<div class="note cav '+cls+'" style="border-left-color:'+col+'">'+head+"</div>";
+}
+/* ---- stage-2 rebuild (2026-11-30) ----------------------------------------------------------- */
+const FILTERED_HEAD={filtered_malr:"ERVL-MaLR (clade out of scope)",filtered_no_internal_evidence:"no internal ERV evidence",filtered_ltr_only:"LTR-only"};
+/* Sensitivity groups (D88; DC-40 items 1-2, DC-42 cap). One line per assembly; each member carries its direct-edge
+   evidence in a tooltip. Members with no direct edge are linked through another member of the group. */
+const SG_AGREE={sim_and_ccle:"confirmed in CCLE reads",sim_only_ccle_lower:"lower in CCLE reads",
+  sim_only_no_ccle_coverage:"no CCLE coverage",sim_only_no_short_read_data:"no short-read data (T2T)"};
+function sensItems(d){
+  return (d.sg||[]).map(g=>{
+    const ms=(g.m||[]).slice(0,40).map(x=>{ const tip=x.length>2?"simulated 2\u00d7150 tie share "+x[2].toFixed(2)+"\u2013"+x[3].toFixed(2)+"; "+(SG_AGREE[x[4]]||x[4]):
+      "no direct edge: grouped through another member";
+      return '<a class="mono" href="#'+esc(x[0])+'" title="'+esc(tip)+'">'+esc(x[1])+"</a>"+(x.length>2&&x[4]==="sim_and_ccle"?'<sup title="confirmed in CCLE reads">\u2713</sup>':""); }).join(", ");
+    return cavItem("sgrp","#4BA3A3","<b>Sensitivity group "+esc(g.id)+" ("+(g.asm==="t2t"?"T2T":"hg38")+")</b>: "+g.n+" loci that simulated 2\u00d7150 reads cannot tell apart",
+      "At least half the reads of each align as well at the other (D88). Quantify per locus; for differential expression, re-quantify with the sensitivity-group GTF and check that the result holds. "+
+      "Other members (hover for the evidence; \u2713 = confirmed in CCLE reads): "+ms+((g.m||[]).length>40?" \u2026 ("+(g.m.length-40)+" more)":"")); });
+}
+/* Unannotated twins (D88; DC-40 item 5, DC-43 threshold 0.5). */
+function leakItems(d){
+  const T=d.tw||{}, out=[];
+  for(const a of ["hg38","t2t"]){ const t=T[a]; if(!t||t[0]<LEAK_FLAG) continue;
+    const parts=[t[1]?t[1]+" to filtered catalog loci":"",t[2]?t[2]+" to RepeatMasker LTRs outside the catalog":"",t[3]?t[3]+" to other sequence":""].filter(Boolean).join(", ");
+    out.push(cavItem("leak","#D55E00","<b>Reads leak outside the catalog ("+(a==="t2t"?"T2T":"hg38")+")</b>: about "+Math.round(100*t[0])+"% of simulated reads from this locus",
+      "About "+Math.round(100*t[0])+"% of simulated 2\u00d7150 reads from this locus align as well at sequence that is not a main-catalog feature"+(parts?" (read pairs: "+parts+")":"")+
+      (t[4]?"; most often near "+esc(t[4]):"")+". A quantifier assigns such reads to no feature or splits them, so this locus\u2019s counts are low by up to that share.")); }
+  return out;
+}
+const LEAK_FLAG=0.5;
+/* Stale layers. Each entry: label, panels whose title matches, drawn (true) or listed only. */
+const STALE_LAYERS={
+  tissue_profile_layer:["tissue profile (100-bp bins)",[/^Locus map/,/^Primary tissues/]],
+  coverage_layer:["tissue coverage lanes",[/^Locus map/]],
+  tissue_dashboard:["tissue detection and own splicing",[/^Primary tissues/]],
+  tissue_top_samples:["highest samples per tissue",[/^Primary tissues/]],
+  strand_evidence_layer:["stranded RNA (ENCODE, Blueprint)",[/^Primary tissues/]],
+  locus_tx_context:["genomic context (GENCODE)",[/^Primary tissues/]],
+  gene_expression_layer:["expression of genes at the locus",[/^Expression of genes/]],
+  rna_atlas_layer:["RNA Atlas (Telescope TPM)",[/^RNA Atlas/]],
+  ccle_layer:["CCLE (Telescope, 31-mer)",[/^CCLE expression/,/^Locus map/]],
+  locus_splice_tier:["Snaptron splice tier",[/^Locus$/]],
+  locus_structure:["structure and category",[/^Locus$/]],
+  locus_structural_polymorphism:["pangenome structural calls",[/^Population structure/]],
+  locus_structural_genotype:["per-haplotype calls",[/^Population structure/]],
+  locus_copy_number:["copy number",[/^Population structure/]],
+  locus_mappability:["mappability lanes (Umap, pm151)",[/^Locus map/]],
+  locus_fantom5:["FANTOM5 CAGE peaks",[/^Locus map/]],
+  locus_orf_refscan:["six-frame ORF scan",[/^Locus map/]],
+  locus_orf_novel:["novel ORFs (HPRC)",[/^Locus map/]],
+  locus_repeat:["RepeatMasker lane",[/^Locus map/]],
+  alias_interval:["alias band",[/^Locus map/,/^Aliases/]],
+  aln_crossgenome:["hg38\u2013T2T alignment",[/^Coordinates/]],
+  hit_gene:["overlapping genes",[/^Overlapping genes/]],
+  hit_dfam_hs1:["Dfam hits (T2T)",[/^Dfam best alignment/]],
+  hit_dfam_rm:["Dfam hits",[/^Dfam best alignment/]],
+  hit_hervarium_int:["HERVarium elements",[/^HERVarium elements/]],
+  missillac_locus_map:["ERV Navigator records",[/^ERV Navigator/]],
+  locus_rm_element:["shared RepeatMasker elements",[/^Group/]],
+  locus_group_member:["group membership",[]], locus_nofeature_twin:["unannotated-twin share",[]]};
+/* [layer, reason, recorded_on, detected?] for this locus: catalog flags plus the detected profile-window mismatch. */
+function staleRows(d){
+  const rows=(d.sl||[]).map(x=>[x[0],x[1],x[2],0]);
+  if(d.sd!=null) for(const L of ["tissue_profile_layer","coverage_layer"])
+    rows.push([L,"detected, not flagged: the stored 100-bp window is "+Math.abs(d.sd).toLocaleString()+" bp "+(d.sd>0?"longer":"shorter")+
+      " than the current hg38 extent \u00b1 5 kb, so bins are drawn displaced from the features above them","",1]);
+  return rows;
+}
+function staleShort(r){ return r[3]?"displaced window (detected, not flagged)":String(r[1]).split(/;\s*/)[0]; }
+function staleList(d){
+  const rows=staleRows(d); if(!rows.length) return "";
+  const nL=new Set(rows.map(r=>r[0])).size;
+  return '<details class="note cav stalelist" id="stalelist" data-sec="stale" style="border-left-color:#e0b787"><summary><b>'+nL+" evidence layer"+(nL>1?"s":"")+
+    " computed on an earlier extent or segment set</b> \u2014 shown, and marked in each panel; recomputed before release</summary><table>"+
+    rows.map(r=>{ const S=STALE_LAYERS[r[0]]; return "<tr><td>"+esc(S?S[0]:r[0])+' <span class="m mono">'+esc(r[0])+"</span></td><td>"+
+      esc(r[1])+(r[2]?' <span class="m">('+esc(r[2])+")</span>":"")+(S&&!S[1].length?' <span class="m">not drawn on this page</span>':"")+"</td></tr>"; }).join("")+
+    "</table></details>";
+}
+/* Per-panel note, added by decorate(). */
+function staleNote(d,title){
+  const hit=staleRows(d).filter(r=>{ const S=STALE_LAYERS[r[0]]; return S&&S[1].some(rx=>rx.test(title)); });
+  if(!hit.length) return "";
+  const by=new Map(); hit.forEach(r=>{ const k=STALE_LAYERS[r[0]][0]; if(!by.has(k)) by.set(k,new Set()); by.get(k).add(staleShort(r)); });
+  return '<div class="note stale"><b>Computed on an earlier geometry</b>: '+[...by].map(([k,v])=>esc(k)+' <span class="m">('+esc([...v].join("; "))+")</span>").join(" \u00b7 ")+
+    ' \u2014 <a data-go="stale" href="#">all stale layers</a></div>';
 }

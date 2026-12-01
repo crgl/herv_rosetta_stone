@@ -94,6 +94,26 @@
  .chip .m{color:var(--mut);font-size:12px;margin-left:4px}
  .chip.warn{background:#FFF4E5;border-color:#e0b787}
  .chip.warn .m{color:#8a4b12}
+ /* stage-2 rebuild (2026-11-30): stale-layer notes and chip, sensitivity-group line, former-name badge */
+ .chip.stale{background:#FFF8EC;border-color:#e0b787;border-style:dashed}
+ .note.stale{font-style:normal;border-left:3px solid #e0b787;background:#FFF8EC;padding:4px 8px;margin:2px 0 8px;font-size:12.5px}
+ .note.stale b{color:#8a4b12}
+ details.stalelist{margin:6px 0 2px;font-size:12.5px} details.stalelist summary{cursor:pointer;color:#8a4b12}
+ details.stalelist table{border-collapse:collapse;margin-top:4px} details.stalelist td{padding:2px 8px 2px 0;vertical-align:top;border-top:1px solid var(--line)}
+ .note.sgrp{font-style:normal;border-left:3px solid #4BA3A3;padding-left:8px}
+ .note.leak{font-style:normal;border-left:3px solid #D55E00;padding-left:8px}
+ .badge.former{background:#e9f1fb;color:#1F4E79}
+ table.bt .stl{color:#8a4b12;font-weight:600}
+ .caveats{border:1px solid var(--line);border-radius:6px;padding:6px 10px 6px;margin:8px 0 4px;background:#fcfcfe}
+ .caveats .cavh{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin-bottom:3px}
+ .note.cav{font-style:normal;border-left:3px solid #b0b0b0;padding:2px 0 2px 8px;margin:3px 0;background:none;font-size:13px}
+ details.cav>summary{cursor:pointer;list-style-position:outside} details.cav .cavb{margin:3px 0 4px;color:var(--ink)}
+ dl.kv .nrec{color:var(--mut);font-size:12px}
+ .tssum{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:4px 0 10px;background:#fcfcfe;font-size:13px}
+ .tssum .tshead{margin-bottom:4px} .tssum .tsl{margin:2px 0} .tssum .m{color:var(--mut)}
+ .tsdot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+ svg.tsstrip [data-org]{transition:opacity .1s} svg.tsstrip.hl [data-org]:not(.on){opacity:.18}
+ svg.tsstrip.hl text.on{fill:var(--ink);font-weight:600}
  .chip.find{background:#E8F1FA;border-color:#7fa7cf} .chip.find .m{color:#1f4e79}
  .orient{display:inline-block;margin:2px 0 6px;padding:4px 10px;border-radius:4px;font-size:12.5px;background:#F1F4F7;border:1px solid #c9d2db;color:#33404d}
  .orient.flip{background:#FFF4E5;border-color:#e0b787;color:#5c3608} .orient b{letter-spacing:.02em}
@@ -198,6 +218,8 @@
  .bfil label{display:flex;flex-direction:column;gap:2px;font-size:11.5px;color:var(--mut)}
  .bfil select,.bfil input[type=text],.bfil input[type=number]{font-size:13px;padding:4px 7px;min-width:0}
  .bfil select{max-width:220px} .bfil input[type=number]{width:76px} .bfil input[type=text]{width:170px}
+ .bfil .bgrp{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;flex-basis:100%;border-top:1px dashed var(--line);padding-top:4px}
+ .bfil .bgl{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);min-width:64px}
  .bfil .chk{flex-direction:row;align-items:center;gap:5px;font-size:13px;color:var(--ink);padding-bottom:5px}
  table.bt{font-size:13px} table.bt th{cursor:pointer;white-space:nowrap;user-select:none} table.bt th:hover{color:var(--ink)}
  table.bt th.srt{color:var(--acc)} table.bt td{white-space:nowrap} table.bt td.num{text-align:right;font-variant-numeric:tabular-nums}
@@ -213,6 +235,8 @@
  table.t tr.bnf td{color:#9a3d3d}
  table.t tr.bamb td:nth-child(2){color:#8c6d3f;font-weight:600}
  footer#refs{max-width:1180px;margin:28px auto 36px;padding:0 16px;font-size:12.5px;color:var(--ink)}
+ footer#dlexpr{max-width:1180px;margin:28px auto -16px;padding:0 16px;font-size:12.5px;color:var(--ink)}
+ footer#dlexpr summary{cursor:pointer;font-weight:600;color:var(--mut)} footer#dlexpr p{margin:6px 0}
  footer#refs summary{cursor:pointer;font-weight:600;color:var(--mut)}
  footer#refs h3{font-size:12.5px;margin:12px 0 4px} footer#refs ul{margin:0;padding-left:18px}
  footer#refs li{margin:2px 0;line-height:1.4} footer#refs .ru{color:var(--mut)}
@@ -244,6 +268,15 @@
 </header>
 <main><div id="view"><div class="empty">Pick a system and start typing to find a locus.</div></div></main>
 <!-- REFS -->
+<footer id="dlexpr"><details><summary>Downloads for expression analysis (sensitivity groups)</summary>
+<div class="note" style="font-style:normal">
+<p><b>How to use them.</b> Quantify per locus with the main GTF first. Then re-quantify with the sensitivity-group GTF, where each group of loci that simulated 2&times;150 reads cannot tell apart (D88) is one feature, and flag any differential-expression result whose sign or significance changes. The grouped files are a check on a result, not a replacement for per-locus quantification.</p>
+<p><b>Files</b> (in the catalog export, <code>data/gtf/sensitivity_groups/</code>, not inside this dashboard bundle):
+<code>herv_catalog.hg38.sensitivity_groups.gtf</code> / <code>.bed</code>, <code>herv_catalog.hs1.sensitivity_groups.gtf</code> / <code>.bed</code>,
+<code>sensitivity_groups.tsv</code> (members and <code>effective_length_bp</code> for length normalisation), <code>sensitivity_group_edges.tsv</code> (simulated and CCLE tie shares per pair) and
+<code>nofeature_twins.tsv</code> (share of simulated reads that align as well outside the catalog).</p>
+<p><b>Version note.</b> The files in the export were written on 2026-11-10, before the catalog changes of stages 1 and 2 (hg38 343 &rarr; 313 groups, T2T 387 &rarr; 331 groups in the catalog now). This page shows the current groups; the files are regenerated with the next export.</p>
+</div></details></footer>
 <footer id="refs"><details><summary>Data sources and citations (54)</summary>
 <p class="note" style="font-style:normal">This browser combines the public resources below. If you use it, please cite the resources behind the data you rely on. The full list, including tools used only in the analyses, is <code>REFERENCES.md</code> in the export.</p>
 <h3>HERV and repeat annotation</h3><ul>
@@ -313,13 +346,22 @@
 <!-- /REFS -->
 
 <script>
-/*buildstamp*/const BUILD="608fd425dc5e";if(typeof window!=="undefined"&&window.fetch){const _f=window.fetch.bind(window);window.fetch=(u,o)=>_f(typeof u==="string"&&/^data\//.test(u)?u+(u.includes("?")?"&":"?")+"v="+BUILD:u,o);}/*/buildstamp*/
+/*buildstamp*/const BUILD="54bc46f69a52";if(typeof window!=="undefined"&&window.fetch){const _f=window.fetch.bind(window);window.fetch=(u,o)=>_f(typeof u==="string"&&/^data\//.test(u)?u+(u.includes("?")?"&":"?")+"v="+BUILD:u,o);}/*/buildstamp*/
 const MAXSHOW=20, IDENT_LABEL={combined_id:"combined_id (positional)",versioned_id:"versioned_id (with version)",
   telescope_id:"telescope_id",hervd_id:"HERVd ID",ervmap_id:"ERVmap ID",ervmap_alt_name:"ERVmap alt name",
   subramanian_id:"Subramanian 2011 locus (HML-2)",hml2_k_number:"HML-2 K-number (Subramanian)",
   hml2_k_designation:"HML-2 K-designation (Subramanian)",hgnc_ervk_symbol:"HGNC ERVK symbol",hml2_tandem_name:"HML-2 tandem name",hgnc_erv_symbol:"HGNC ERV symbol",hervarium_id:"HERVarium internal element",hervarium_ltr_id:"HERVarium LTR",hervominer_id:"HERVOminer locus",
   missillac_id:"Missillac ID (ERV Navigator)",rbrt_id:"RBRT ID (ERV Navigator legacy)",
-  retrotector_rvnr:"RetroTector RVNR (Vargiu 2016)",hervd_entity_id:"HERVd entity (ERV_<n>)",hervquant_id:"hervQuant locus (herv_<n>)",wang2014_hervh_id:"Wang 2014 HERV-H locus",grandi_hml6_name:"Grandi HML-6 locus",grandi_hml10_name:"Grandi 2017 HML-10 locus",grandi_hervw_name:"Grandi 2016 HERV-W locus",kyriakou2025_name:"Kyriakou 2025 HML-2 locus",coffin2026_name:"Coffin lab 2026 HML-2 locus",hervd_atlas_term_id:"HervD Atlas HERV-Term",hervd_atlas_term_name:"HervD Atlas term name (band-first)",hervd_atlas_element_id:"HervD Atlas HERV-Element",legacy_name:"legacy / literature name",genbank_accession:"GenBank accession",hgnc_id:"HGNC ID",ncbi_gene_id:"NCBI Gene ID"};
+  retrotector_rvnr:"RetroTector RVNR (Vargiu 2016)",hervd_entity_id:"HERVd entity (ERV_<n>)",hervquant_id:"hervQuant locus (herv_<n>)",wang2014_hervh_id:"Wang 2014 HERV-H locus",grandi_hml6_name:"Grandi HML-6 locus",grandi_hml10_name:"Grandi 2017 HML-10 locus",grandi_hervw_name:"Grandi 2016 HERV-W locus",kyriakou2025_name:"Kyriakou 2025 HML-2 locus",coffin2026_name:"Coffin lab 2026 HML-2 locus",hervd_atlas_term_id:"HervD Atlas HERV-Term",hervd_atlas_term_name:"HervD Atlas term name (band-first)",hervd_atlas_element_id:"HervD Atlas HERV-Element",legacy_name:"legacy / literature name",genbank_accession:"GenBank accession",hgnc_id:"HGNC ID",ncbi_gene_id:"NCBI Gene ID",
+  former_combined_id:"former combined_id (before a rename)",former_versioned_id:"former versioned_id (before a rename)",former_combined_id_synonym:"former combined_id synonym"};
+/* ID-21 a (2026-11-30): retired locus_uid -> current survivor, from search_index "retired" (absent in older builds).
+   retiredOf(uid) -> {uid, to (survivor uid), cid (retired combined_id), rule, asg (assignment it was retired in)} or null. */
+let RETIRED=null;
+function retiredOf(u){ const R=(IDX||{}).retired; if(!R) return null;
+  if(!RETIRED){ RETIRED=new Map(); R.uid.forEach((x,i)=>RETIRED.set(x,i)); }
+  const i=RETIRED.get(u); return i==null?null:{uid:u,to:FZ.uids[R.to[i]],cid:R.cid[i],rule:R.rules[R.rule[i]],asg:R.asg[i]}; }
+function retiredTip(r){ return "retired locus key "+r.uid+(r.cid?" ("+r.cid+")":"")+": merged into "+r.to+" ("+((IDX.uid2cid||{})[r.to]||"")+")"+
+  (r.rule?" by rule "+r.rule:"")+(r.asg?", identifier assignment "+r.asg:""); }
 const NAV_URL="https://ervnavigator.fredhutch.org/locus/";
 const CLASS_LABEL={dfam_int_model:"Dfam internal model",dfam_accession:"Dfam accession",repbase_name:"RepBase name"};
 let IDX=null, NB=400, shardCache=new Map(), curSel=-1, curList=[];
@@ -466,6 +508,12 @@ async function route(){
   if(hu&&UPOS&&UPOS.has(hu)){
     try{ const d=await getLocus(hu); if(d){ if(typeof PENDING_SEC!=="undefined") PENDING_SEC=hs; render(d,{k:hu,kind:"i",type:"uid",uids:[hu],cur:1}); } }
     catch(e){ showError("Loading locus",e); }
+  } else if(hu&&UPOS&&retiredOf(hu)){   // ID-21: a retired key opens its survivor, saying so
+    const rr=retiredOf(hu);
+    try{ const d=await getLocus(rr.to); if(d){ render(d,{k:hu,kind:"u",type:"uid",uids:[rr.to],cur:0,ret:rr});
+      const v=$("view"), p=v&&v.querySelector(".panel .idline");
+      if(p) p.insertAdjacentHTML("afterend",'<div class="note cstat retkey" style="font-style:normal;border-left:3px solid #9a3d3d;padding-left:8px"><b>You opened a retired key.</b> '+esc(retiredTip(rr))+". This page is the surviving locus.</div>"); } }
+    catch(e){ showError("Loading locus",e); }
   }
 }
 /* ---------------------------------------------------------------- batch view */
@@ -483,8 +531,12 @@ function verOf(i){
 function batchResolve(tok,type,collapse){
   const raw=tok.trim(); if(!raw) return {hits:[]};
   if(type==="uid"||(type==="*"&&UPOS.has(raw))){
-    const i=UPOS.get(raw); return {hits:i==null?[]:[{i,t:"locus_uid",s:raw,m:"exact"}]};
+    const i=UPOS.get(raw);
+    if(i==null){ const rr=retiredOf(raw); return {hits:rr?[{i:UPOS.get(rr.to),t:"retired locus_uid",s:raw,m:"retired key, merged ("+(rr.rule||"merge")+")"}]:[]}; }
+    return {hits:[{i,t:"locus_uid",s:raw,m:"exact"}]};
   }
+  if(type==="*"&&retiredOf(raw)){ const rr=retiredOf(raw);
+    return {hits:[{i:UPOS.get(rr.to),t:"retired locus_uid",s:raw,m:"retired key, merged ("+(rr.rule||"merge")+")"}]}; }
   const tix=type==="*"?-1:FZ.types.indexOf(type);
   let hits=[];
   const add=(ki,m)=>{ for(const p of FZ.post[ki]) if(tix<0||p[1]===tix)
@@ -610,7 +662,7 @@ async function batchFigures(){
     for(let i=0;i<L.length;i++){
       const r=L[i]; btn.textContent="drawing "+(i+1)+" / "+L.length+"\u2026";
       try{
-        const d=unpackLocus(await getLocus(r.locus_uid)); const asm=coordOf(d,"hg38")?"hg38":"t2t", co=coordOf(d,asm);
+        const d=unpackLocus(await getLocus(r.locus_uid)); const asm=displayAsm(d)||"hg38", co=coordOf(d,asm);
         if(!co){ fail++; man.push([i+1,r.input,r.combined_id,r.locus_uid,"","","","","no position"].join("\t")); continue; }
         host.innerHTML=""; await drawLocus_(d,co,asm);
         const svg=exportSVG(d,asm); if(!svg) throw new Error("no map");
@@ -639,7 +691,7 @@ async function batchFigures(){
    strip), both aligned with FZ.uids, so nothing is fetched per locus. The filter state
    lives in the address (#browse?g=HML2&orf=1), so a filtered view is a shareable link. */
 let BROWSE=null, BST=null, BCHR=null;
-const BDEF={q:"",g:"",c:"",ctx:"",st:"",orf:0,hvo:0,dom:0,spl:0,esc:0,own:0,map:"",det:"",ccle:"",sort:"pos",dir:1};
+const BDEF={q:"",g:"",c:"",ctx:"",st:"",orf:0,hvo:0,dom:0,spl:0,esc:0,own:0,flt:0,rnc:0,stl:0,sgr:0,cols:"overview",map:"",det:"",ccle:"",sort:"pos",dir:1};
 const BSPL={both_sense:"sense, both ends",one_sense:"sense, one end",both_anti:"antisense, both ends",one_anti:"antisense, one end",
   intronic:"spanning only",none:"none",not_assessable:"not assessable"};
 async function loadBrowse(){
@@ -663,6 +715,9 @@ function browseHash(s){
   const p=[]; for(const k of Object.keys(BDEF)) if(String(s[k])!==String(BDEF[k])) p.push(k+"="+encodeURIComponent(s[k]));
   return "#browse"+(p.length?"?"+p.join("&"):"");
 }
+/* D90: Browse position follows the display genome (D78). List-meta columns 3-5 are hg38; rows whose display genome is T2T
+   append [1, chrom idx, start, end]. Returns [chrom idx, start, end, 0 = hg38 | 1 = T2T]. */
+function dpos(l){ return l.length>7&&l[7]===1?[l[8],l[9],l[10],1]:[l[3],l[4],l[5],0]; }
 /* Columns: [key, header, title, value(i) for sorting and the TSV, cell html(i), numeric]. i is the uid index. */
 function browseCols(){
   const B=BROWSE, R=B.rows, L=LM.rows, c=B.cols.reduce((o,k,n)=>(o[k]=n,o),{});
@@ -670,9 +725,9 @@ function browseCols(){
   return [
    ["name","locus","combined_id; opens the locus page",i=>L[i][0],i=>'<a class="mono" href="#'+FZ.uids[i]+'">'+esc(L[i][0])+"</a>"],
    ["group","group","HERV group",i=>L[i][1]>=0?LM.groups[L[i][1]]:"",i=>esc(L[i][1]>=0?LM.groups[L[i][1]]:"\u2014")],
-   ["pos","position (hg38)","hg38 position, 1-based; loci without an hg38 coordinate sort last",
-     i=>L[i][3]>=0?BCHR[L[i][3]]*1e10+L[i][4]:9e15,
-     i=>L[i][3]>=0&&L[i][4]>=0?'<span class="mono">'+esc(LM.chroms[L[i][3]])+":"+(L[i][4]+1).toLocaleString()+"</span>":'<span class="mut">T2T only</span>'],
+   ["pos","position","position on the display genome (D78): hg38 when the locus is on a main hg38 chromosome, otherwise T2T (marked); 1-based",
+     i=>{ const p=dpos(L[i]); return p[0]>=0?BCHR[p[0]]*1e10+p[1]:9e15; },
+     i=>{ const p=dpos(L[i]); return p[0]>=0&&p[1]>=0?'<span class="mono">'+esc(LM.chroms[p[0]])+":"+(p[1]+1).toLocaleString()+"</span>"+(p[3]?' <span class="mut" title="display genome T2T-CHM13 (hs1)">T2T</span>':""):'<span class="mut">\u2014</span>'; }],
    ["len","length","length in bp (hg38, else T2T)",i=>nz(R[i][c.length_bp]),i=>num(R[i][c.length_bp]),1],
    ["struct","structure","LTR (L) / internal (I) arrangement",i=>R[i][c.structure]>=0?B.structure[R[i][c.structure]]:"",i=>esc(R[i][c.structure]>=0?B.structure[R[i][c.structure]]:"\u2014")],
    ["ctx","genomic context","position relative to GENCODE v50 transcripts; intronic and host-exonic loci are detected through their host",
@@ -703,8 +758,37 @@ function browseCols(){
           return (v==="insertion"||v==="labile")?'<span class="cx2">'+esc(v)+"</span>":esc(v); }],
    ["popn","haplotypes","carrier haplotypes for an insertion locus, otherwise haplotypes with a non-reference structural call",
      i=>c.n_pop_haplotypes==null?null:nz(R[i][c.n_pop_haplotypes]),
-     i=>c.n_pop_haplotypes==null?'<span class="mut">\u2014</span>':num(R[i][c.n_pop_haplotypes]),1]];
+     i=>c.n_pop_haplotypes==null?'<span class="mut">\u2014</span>':num(R[i][c.n_pop_haplotypes]),1],
+   // D85 / D86: catalog status and curation tier; assembly-level group size. Absent from older builds.
+   ["tier","status","main catalog, curated; main catalog, registered but not curated (kept as a read sink, D85); or filtered from the main catalog, with the reason: ERVL-MaLR (out of scope), no internal evidence, or LTR-only",
+     i=>statusWord(R[i]),
+     i=>{ const w=statusWord(R[i]); return w==="curated"?w:'<span class="mut">'+esc(w)+"</span>"; }],
+   ["agrp","assembly group","loci in the same assembly-level group (indistinguishable at assembly level, D86)",
+     i=>c.assembly_group_n==null?null:nz(R[i][c.assembly_group_n]),i=>c.assembly_group_n==null||R[i][c.assembly_group_n]<0?'<span class="mut">\u2014</span>':num(R[i][c.assembly_group_n]),1],
+   // stage-2 rebuild (2026-11-30): sensitivity groups (DC-40/41) and stale layers. Absent from older builds.
+   ["sgrp","sensitivity group","loci that simulated 2\u00d7150 reads cannot tell apart (D88), in the display genome; re-quantify with the sensitivity-group GTF to test a differential-expression result",
+     i=>c.sensitivity_group_n==null?null:nz(R[i][c.sensitivity_group_n]),i=>c.sensitivity_group_n==null||R[i][c.sensitivity_group_n]<0?'<span class="mut">\u2014</span>':num(R[i][c.sensitivity_group_n]),1],
+   ["stale","stale layers","evidence layers computed on an earlier extent or segment set of this locus (flagged in the catalog, or a displaced tissue-profile window); the locus page notes each in its panel. Pending the pre-release recompute.",
+     i=>c.n_stale_layers==null?null:R[i][c.n_stale_layers],i=>c.n_stale_layers==null||!R[i][c.n_stale_layers]?'<span class="mut">0</span>':'<span class="stl">'+R[i][c.n_stale_layers]+"</span>",1]];
 }
+/* Status word for a Browse row: the curation tier for main loci; for filtered loci the exact filtered status. */
+const STATUS_WORD={filtered_ltr_only:"filtered: LTR-only",filtered_malr:"filtered: ERVL-MaLR",filtered_no_internal_evidence:"filtered: no internal evidence"};
+function statusWord(r){ const B=BROWSE, c=B.cols.reduce((o,k,n)=>(o[k]=n,o),{});
+  const st=c.catalog_status==null?0:r[c.catalog_status], nm=(B.catalog_status||["main","filtered_ltr_only"])[st]||"main";
+  if(nm!=="main") return STATUS_WORD[nm]||nm;
+  return c.curation_tier==null?"":r[c.curation_tier]===1?"registered":"curated"; }
+/* Column sets (stage-2 rebuild): the table shows one set; the TSV always carries every column. */
+const BCOLSETS={overview:["overview",["name","group","pos","len","struct","ctx","det","sps","ccle","tier","stale"]],
+  seq:["sequence & ORFs",["name","group","pos","len","struct","orf","hvo","dom","map","agrp","sgrp"]],
+  expr:["expression",["name","group","pos","ctx","det","sps","spl","ccle","kmer","tn","strand","map"]],
+  pop:["population & status",["name","group","pos","len","pop","popn","agrp","sgrp","tier","stale"]],
+  all:["all columns",null]};
+/* A column whose filter is active is always shown, whatever the set (e.g. the star column with esc=1). */
+const BFILTCOL={orf:"orf",hvo:"hvo",dom:"dom",spl:"spl",own:"strand",esc:"strand",flt:"tier",rnc:"tier",sgr:"sgrp",stl:"stale",map:"map",det:"det",ccle:"ccle",ctx:"ctx",st:"struct"};
+function browseVisCols(){ const all=browseCols(), set=(BCOLSETS[BST.cols]||BCOLSETS.overview)[1];
+  if(!set) return all;
+  const on=new Set(set.concat([BST.sort]).concat(Object.keys(BFILTCOL).filter(k=>BST[k]!==""&&BST[k]!==0&&BST[k]!=null).map(k=>BFILTCOL[k])));
+  return all.filter(c=>on.has(c[0])); }
 function browseRows(){
   const s=BST, B=BROWSE, R=B.rows, L=LM.rows, c=B.cols.reduce((o,k,n)=>(o[k]=n,o),{});
   const q=s.q.trim().toUpperCase(), gi=s.g?LM.groups.indexOf(s.g):-2, ci=s.c?LM.chroms.indexOf(s.c):-2;
@@ -713,7 +797,7 @@ function browseRows(){
   const out=[];
   for(let i=0;i<L.length;i++){ const r=R[i], l=L[i];
     if(gi!==-2&&l[1]!==gi) continue;
-    if(ci!==-2&&l[3]!==ci) continue;
+    if(ci!==-2&&dpos(l)[0]!==ci) continue;
     if(s.ctx!==""&&r[c.context]!==+s.ctx) continue;
     if(sti!==-2&&r[c.structure]!==sti) continue;
     if(s.orf&&!r[c.n_geve_orfs]) continue;
@@ -722,6 +806,12 @@ function browseRows(){
     if(s.spl&&!senseT.has(r[c.splice_tier])) continue;
     if(s.esc&&r[c.strand_class]!==2) continue;
     if(s.own&&!(r[c.strand_class]>=1)) continue;
+    // D85, SC-03, SC-10: every filtered status is out of the main catalog and hidden unless asked for (code 0 = main);
+    // "registered, not curated" can be hidden
+    if(c.catalog_status!=null&&!s.flt&&r[c.catalog_status]!==0) continue;
+    if(s.stl&&!(c.n_stale_layers!=null&&r[c.n_stale_layers]>0)) continue;
+    if(s.sgr&&!(c.sensitivity_group_n!=null&&r[c.sensitivity_group_n]>0)) continue;
+    if(c.curation_tier!=null&&s.rnc&&r[c.curation_tier]===1) continue;
     if(mm>=0&&r[c.pct_mappable]<mm) continue;
     if(dm>=0&&r[c.n_groups_detected]<dm) continue;
     if(cm>=0&&r[c.pct_ccle_telescope]<cm) continue;
@@ -737,18 +827,24 @@ function browseRows(){
 }
 function browseTSV(rows){
   const B=BROWSE, R=B.rows, L=LM.rows, c=B.cols.reduce((o,k,n)=>(o[k]=n,o),{}), nz=v=>v<0?"":v;
-  const head=["locus_uid","combined_id","versioned_id","group","hg38_chrom","hg38_start_0based","hg38_end","length_bp","strand","structure","category",
+  const head=["locus_uid","combined_id","versioned_id","group","hg38_chrom","hg38_start_0based","hg38_end","display_assembly","display_chrom","display_start_0based","display_end","length_bp","strand","structure","category",
     "genomic_context","context_gene","n_geve_orfs","n_hervominer_orfs_ge81aa","n_hervarium_domains","pct_unique_100mers_umap","snaptron_splice_tier",
     "n_groups_detected_of_"+B.n_groups,"n_groups_own_spliced_of_"+B.n_groups_jx,"pct_ccle_lines_ge1tpm_telescope","pct_ccle_lines_body_detected_31mer",
-    "n_tcga_projects_higher_in_tumour","n_tcga_projects_lower_in_tumour","stranded_pilot_class"];
+    "n_tcga_projects_higher_in_tumour","n_tcga_projects_lower_in_tumour","stranded_pilot_class","catalog_status","curation_tier","assembly_group_n","sensitivity_group_hg38","sensitivity_group_t2t","n_stale_layers"];
   const out=["# HERV catalog v2, dashboard v1.0 \u2014 browse table, "+rows.length.toLocaleString("en-US")+" of "+L.length.toLocaleString("en-US")+" loci"+(browseHash(BST)!=="#browse"?"; filter "+browseHash(BST):""),
     "# n_groups_detected: tissue groups of >= "+B.min_group+" samples in which at least half the samples have the body detected (recount3 coverage per base > 1 over unique segments; unstranded, so intronic and host-exonic loci are detected through their host transcript). n_groups_own_spliced: of the groups with junction data, those in which at least half the samples have own sense split reads.",
-    "# hg38_start is 0-based, hg38_end exclusive. Empty = the layer has no record for the locus.",head.join("\t")];
-  for(const i of rows){ const r=R[i], l=L[i];
-    out.push([FZ.uids[i],l[0],verOf(i),l[1]>=0?LM.groups[l[1]]:"",l[3]>=0?LM.chroms[l[3]]:"",nz(l[4]),nz(l[5]),nz(r[c.length_bp]),["","+","-"][r[c.strand]],
+    "# hg38_start is 0-based, hg38_end exclusive. display_* (and length_bp, strand) follow the display genome (D78): hg38 on a main chromosome, else T2T. Empty = the layer has no record for the locus.",head.join("\t")];
+  for(const i of rows){ const r=R[i], l=L[i], p=dpos(l);
+    out.push([FZ.uids[i],l[0],verOf(i),l[1]>=0?LM.groups[l[1]]:"",l[3]>=0?LM.chroms[l[3]]:"",nz(l[4]),nz(l[5]),
+      p[0]>=0?(p[3]?"t2t":"hg38"):"",p[0]>=0?LM.chroms[p[0]]:"",nz(p[1]),nz(p[2]),nz(r[c.length_bp]),["","+","-"][r[c.strand]],
       r[c.structure]>=0?B.structure[r[c.structure]]:"",r[c.category]>=0?B.category[r[c.category]]:"",B.context[r[c.context]],r[c.context_gene],
       r[c.n_geve_orfs],r[c.n_hervominer_orfs],r[c.n_domains],nz(r[c.pct_mappable]),r[c.splice_tier]>=0?B.splice_tier[r[c.splice_tier]]:"",
-      nz(r[c.n_groups_detected]),nz(r[c.n_groups_spliced]),nz(r[c.pct_ccle_telescope]),nz(r[c.pct_ccle_kmer]),nz(r[c.n_tn_higher]),nz(r[c.n_tn_lower]),c.strand_class==null?"":["","own_strand","element_strand_candidate"][r[c.strand_class]]||""]
+      nz(r[c.n_groups_detected]),nz(r[c.n_groups_spliced]),nz(r[c.pct_ccle_telescope]),nz(r[c.pct_ccle_kmer]),nz(r[c.n_tn_higher]),nz(r[c.n_tn_lower]),c.strand_class==null?"":["","own_strand","element_strand_candidate"][r[c.strand_class]]||"",
+      c.catalog_status==null?"":(B.catalog_status||["main","filtered_ltr_only"])[r[c.catalog_status]]||"",
+      c.curation_tier==null?"":["curated","registered_not_curated","filtered"][r[c.curation_tier]]||"",
+      c.assembly_group_n==null?"":nz(r[c.assembly_group_n]),
+      c.sensitivity_group_hg38==null?"":r[c.sensitivity_group_hg38],c.sensitivity_group_t2t==null?"":r[c.sensitivity_group_t2t],
+      c.n_stale_layers==null?"":r[c.n_stale_layers]]
       .map(x=>String(x==null?"":x).replace(/[\t\n]/g," ")).join("\t")); }
   return out.join("\n")+"\n";
 }
@@ -773,7 +869,11 @@ async function renderBrowse(h){
     '<label title="share of the locus with unique 100-mers (Umap)">unique \u2265 %<input type="number" min="0" max="100" data-b="map" value="'+esc(s.map)+'"></label>'+
     '<label title="tissue groups in which at least half the samples have the body detected">detected in \u2265 groups<input type="number" min="0" max="'+B.n_groups+'" data-b="det" value="'+esc(s.det)+'"></label>'+
     '<label title="share of CCLE lines at 1 TPM or more (Telescope)">CCLE \u2265 1 TPM in \u2265 %<input type="number" min="0" max="100" data-b="ccle" value="'+esc(s.ccle)+'"></label>'+
-    chk("orf","gEVE ORF")+chk("hvo","ORF \u2265 81 aa")+chk("dom","conserved domain")+chk("spl","own sense junction")+chk("own","own-strand RNA (stranded)")+chk("esc","\u2605 element-strand candidate")+
+    '<label>columns<select data-b="cols">'+Object.entries(BCOLSETS).map(([k,v])=>opt(k,v[0],s.cols)).join("")+"</select></label>"+
+    '<div class="bgrp"><span class="bgl">sequence</span>'+chk("orf","gEVE ORF")+chk("hvo","ORF \u2265 81 aa")+chk("dom","conserved domain")+"</div>"+
+    '<div class="bgrp"><span class="bgl">RNA</span>'+chk("spl","own sense junction")+chk("own","own-strand RNA (stranded)")+chk("esc","\u2605 element-strand candidate")+"</div>"+
+    '<div class="bgrp"><span class="bgl">catalog</span>'+(B.cols.indexOf("catalog_status")>=0?chk("flt","include filtered loci (MaLR, no internal evidence, LTR-only)")+chk("rnc","hide registered, not curated"):"")+
+    (B.cols.indexOf("sensitivity_group_n")>=0?chk("sgr","in a sensitivity group"):"")+(B.cols.indexOf("n_stale_layers")>=0?chk("stl","has stale layers"):"")+"</div>"+
     '<button class="ucsc" id="breset" style="margin-bottom:3px">clear filters</button></div>'+
     '<div class="bsum"><span id="bcount"></span> <button class="ucsc" id="btsv" title="download the filtered rows as a tab-separated file (written in your browser)">download TSV</button>'+
     '<button class="ucsc" id="blink" title="copy a link to this filtered view">copy link</button></div>'+
@@ -789,7 +889,7 @@ async function renderBrowse(h){
   drawBrowse();
 }
 function drawBrowse(){
-  const s=BST, rows=browseRows(), cols=browseCols(), nPage=Math.max(1,Math.ceil(rows.length/PAGE));
+  const s=BST, rows=browseRows(), cols=browseVisCols(), nPage=Math.max(1,Math.ceil(rows.length/PAGE));
   if(s.page>=nPage) s.page=nPage-1;
   const p=s.page||0, slice=rows.slice(p*PAGE,(p+1)*PAGE);
   if(location.hash!==browseHash(s)) history.replaceState(null,"",browseHash(s));
@@ -1021,6 +1121,10 @@ function onType(){
     for(let i=lb(FZ.uids,nq);i<FZ.uids.length&&hits.length<MAXSHOW*3;i++){
       if(!FZ.uids[i].startsWith(nq))break;
       hits.push({k:FZ.uids[i],uids:[FZ.uids[i]],cur:1,kind,type});}
+    const RU=(IDX.retired||{}).uid||[];
+    for(let i=lb(RU,nq);i<RU.length&&hits.length<MAXSHOW*3;i++){
+      if(!RU[i].startsWith(nq))break;
+      const rr=retiredOf(RU[i]); hits.push({k:RU[i],uids:[rr.to],cur:0,kind,type,ret:rr});}
     show(hits);
     // The caveat stays visible while results are on screen, not only on an empty
     // box: the HERVL prefix is at its most misleading precisely when the user is
@@ -1113,7 +1217,11 @@ function show(hits){
   curList=hits;
   R.innerHTML=curList.map((h,i)=>{
     const n=h.uids.length, badges=[];
-    if(h.kind==="i"&&!h.cur)badges.push('<span class="badge retired">retired</span>');
+    const tl0=(h.types&&h.types.length?h.types:(h.type?[h.type]:[]));
+    const former=h.kind==="i"&&tl0.length&&tl0.every(t=>/^former_/.test(t));
+    if(former)badges.push('<span class="badge former" title="a name this locus carried before a rename; the current name follows the arrow. Searchable until the alias tables are cleaned at release (ID-22)">former name</span>');
+    else if(h.kind==="i"&&!h.cur)badges.push('<span class="badge retired">retired</span>');
+    if(h.ret)badges.push('<span class="badge retired" title="'+esc(retiredTip(h.ret))+'">retired key \u2192 '+esc(h.ret.to)+"</span>");
     if(h.tier>=TIER.COLLAPSE)badges.push('<span class="badge collapse" title="matched only after '+
       'dropping a leading HERV/ERV — these are separate numbering systems, verify before use">'+
       TIER_BADGE[h.tier]+"</span>");
@@ -1122,7 +1230,7 @@ function show(hits){
       badges.push('<span class="badge collapse" title="different naming schemes use this string for different loci (alias_conflict) — check the scheme label before use">scheme conflict</span>');
     if(n>1)badges.push('<span class="badge ambig">'+n+" loci</span>");
     if(h.kind==="c")badges.push('<span class="badge">'+n.toLocaleString()+" loci</span>");
-    if(h.kind==="u")badges.push('<span class="badge">internal key</span>');
+    if(h.kind==="u"&&!h.ret)badges.push('<span class="badge">internal key</span>');
     if(h.kind==="x")badges.push('<span class="badge" title="'+esc(h.ovtip||"")+'">'+esc(h.ovtxt||"")+"</span>");
     if(h.kind==="t")badges.push('<span class="badge">unit · '+h.nmem+
       (h.nmem===1?" locus":" loci")+"</span>");
@@ -1333,8 +1441,8 @@ function drawList(){
     }catch(err){ showError("Loading locus",err); }});
 }
 </script>
-<script src="detail.js?v=608fd425dc5e"></script>
-<script src="tx.js?v=608fd425dc5e"></script>
+<script src="detail.js?v=54bc46f69a52"></script>
+<script src="tx.js?v=54bc46f69a52"></script>
 <div id="tip"></div>
 <script>
 /* Hover cards: any element with data-tip (HTML, pre-escaped).
